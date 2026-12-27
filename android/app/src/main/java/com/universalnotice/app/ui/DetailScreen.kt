@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.universalnotice.app.notify.NotificationHelper
+import com.universalnotice.app.util.ImageHtml
+import com.universalnotice.app.util.PlainText
 import com.universalnotice.app.util.formatIsoLocal
 import com.universalnotice.app.util.isHttpUrl
 import io.noties.markwon.AbstractMarkwonPlugin
@@ -251,10 +253,11 @@ fun DetailScreen(vm: AppViewModel, messageId: String, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
 
             // ---------------- 正文
-            when (msg.format.lowercase()) {
+            when (PlainText.normalizeFormat(msg.format)) {
                 "markdown" -> MarkdownContent(markdown = msg.body)
                 "html" -> HtmlContent(html = msg.body)
                 "code" -> CodeContent(code = msg.body) { text -> copyToClipboard(context, "内容", text) }
+                "image" -> ImageContent(url = msg.body)
                 else -> SelectionContainer {
                     Text(
                         text = msg.body,
@@ -391,6 +394,51 @@ private fun wrapHtml(body: String, dark: Boolean): String {
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
         "<style>$css</style></head><body>$body</body></html>"
+}
+
+// ------------------------------------------------------------------ image 格式（WebView，仅本条允许网络图片）
+
+@Composable
+private fun ImageContent(url: String) {
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    if (!isHttpUrl(url)) {
+        // 非 http/https URL：退回纯文本展示，避免 WebView 加载空内容
+        SelectionContainer {
+            Text(
+                text = url,
+                style = MaterialTheme.typography.bodyLarge,
+                lineHeight = 24.sp
+            )
+        }
+        return
+    }
+    val html = remember(url, dark) { ImageHtml.buildImageHtml(url, dark) }
+
+    AndroidView(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(360.dp)
+            .clip(RoundedCornerShape(10.dp)),
+        factory = { ctx ->
+            WebView(ctx).apply {
+                // 与 html 格式一致：禁用脚本 / DOM Storage / 文件访问；
+                // 仅 image 格式放开网络图片与网络加载（blockNetworkImage/Loads = false）。
+                settings.javaScriptEnabled = false
+                settings.domStorageEnabled = false
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.blockNetworkImage = false
+                settings.blockNetworkLoads = false
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                setBackgroundColor(AndroidColor.TRANSPARENT)
+                webViewClient = WebViewClient()
+            }
+        },
+        update = { web ->
+            web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        }
+    )
 }
 
 // ------------------------------------------------------------------ code 格式

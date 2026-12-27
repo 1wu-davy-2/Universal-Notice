@@ -7,9 +7,11 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .timeutils import HHMM_RE
+
 PRIORITY_NAMES: dict[str, int] = {"min": 1, "low": 2, "default": 3, "high": 4, "urgent": 5}
 
-MessageFormat = Literal["text", "markdown", "html", "code"]
+MessageFormat = Literal["text", "markdown", "html", "code", "image", "auto"]
 
 
 def normalize_priority(value: Any) -> int:
@@ -185,6 +187,9 @@ class NotifyRequest(BaseModel):
     click_url: str | None = Field(default=None, max_length=2048)
     dedup_key: str | None = Field(default=None, max_length=64)
     ttl_seconds: int | None = Field(default=None, ge=60, le=2_592_000)
+    remind_at: str | None = None
+    remind_after_seconds: int | None = Field(default=None, ge=1, le=2_592_000)
+    remind_time: str | None = None
 
     @field_validator("priority", mode="before")
     @classmethod
@@ -200,10 +205,26 @@ class NotifyRequest(BaseModel):
             raise ValueError("click_url must be an http/https URL")
         return value
 
+    @field_validator("remind_time")
+    @classmethod
+    def _check_remind_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not HHMM_RE.match(value):
+            raise ValueError("remind_time must be HH:MM")
+        return value
+
     @model_validator(mode="after")
     def _require_title_or_body(self) -> "NotifyRequest":
         if not (self.title or "").strip() and not (self.body or "").strip():
             raise ValueError("title and body cannot both be empty")
+        return self
+
+    @model_validator(mode="after")
+    def _mutually_exclusive_remind(self) -> "NotifyRequest":
+        provided = sum(1 for v in (self.remind_at, self.remind_after_seconds, self.remind_time) if v is not None)
+        if provided > 1:
+            raise ValueError("remind_at, remind_after_seconds and remind_time are mutually exclusive")
         return self
 
 
@@ -213,6 +234,7 @@ class NotifyResponse(BaseModel):
     created_at: str
     updated_at: str
     updated: bool
+    notify_at: str
 
 
 class NtfyJsonBody(BaseModel):
@@ -262,6 +284,8 @@ class MessageOut(BaseModel):
     updated_at: str
     expires_at: str | None = None
     read_at: str | None = None
+    notify_at: str | None = None
+    notified_at: str | None = None
 
 
 class MessageListOut(BaseModel):
@@ -287,3 +311,35 @@ class HealthOut(BaseModel):
     status: str = "ok"
     version: str
     time: str
+
+
+# --------------------------------------------------------------------------- user settings
+
+
+class QuietHoursOut(BaseModel):
+    enabled: bool
+    start: str
+    end: str
+    timezone: str
+
+
+class SettingsResponse(BaseModel):
+    quiet_hours: QuietHoursOut
+
+
+class QuietHoursPatch(BaseModel):
+    enabled: bool | None = None
+    start: str | None = None
+    end: str | None = None
+    timezone: str | None = None
+
+    @field_validator("start", "end")
+    @classmethod
+    def _check_hhmm(cls, value: str | None) -> str | None:
+        if value is not None and not HHMM_RE.match(value):
+            raise ValueError("time must be HH:MM")
+        return value
+
+
+class SettingsPatchRequest(BaseModel):
+    quiet_hours: QuietHoursPatch

@@ -9,13 +9,15 @@
 
 ### hello（连接建立后第一帧）
 ```json
-{"type":"hello","server_version":"1.0.0","latest_seq":123,"ping_interval":25}
+{"type":"hello","server_version":"1.1.0","latest_seq":123,"ping_interval":25}
 ```
 
 ### message（新消息；含 since_seq 回放，按 seq 升序）
 ```json
 {"type":"message","data":{ /* Message */ }}
 ```
+
+> 回放（`since_seq`）与实时流**只包含已到点消息**（`notified_at` 非空）；定时/免打扰待提醒消息在到点前不广播、不进入回放。待提醒消息到点后，由调度器置 `notified_at=now` 并补发一条与立即消息同 schema 的 `message` 帧。
 
 ### message_update（dedup_key 命中原消息的更新）
 ```json
@@ -31,6 +33,7 @@
 ```json
 {"type":"sync_complete","data":{"latest_seq":123}}
 ```
+> `latest_seq` 与 `hello` 一致：仅统计已到点消息的最大 seq，待提醒消息不计入。
 > 若 `since_seq` 小于服务端保留的最小 seq（消息已被清理），回放从可用的最早一条开始，客户端应在 `sync_complete` 后调用一次 `GET /messages?limit=30` 校准本地列表。
 
 ### pong（回应客户端 ping）
@@ -75,5 +78,6 @@
 - FastAPI `@app.websocket("/api/v1/ws")`；从 `app.state.ws_hub` 取连接管理器。
 - `notify` 成功落库后 `await hub.broadcast({"type":"message","data": msg})`。
 - `PATCH`/dedup 更新后广播 `message_update`；`DELETE /messages/{id}` 广播 `message_delete`。
-- `hello` → 回放（按 `seq ASC`，每次最多 200 条）→ `sync_complete`。
+- `hello` → 回放（按 `seq ASC`，每次最多 200 条）→ `sync_complete`；回放与 `latest_seq` 均只含 `notified_at IS NOT NULL` 的消息。
+- 调度器后台任务按固定间隔扫描 `notified_at IS NULL AND notify_at <= now` 的消息，按 `seq ASC` 置 `notified_at=now` 并补发 `message` 帧；应用启动即先扫一轮（重启自动补发），循环内异常捕获记录、不退出，关闭时取消任务。
 - 并发写入 SQLite 时使用单连接 + `asyncio.Lock`（或 `aiosqlite` + 队列），避免 `database is locked`。

@@ -47,6 +47,8 @@ class Settings:
     session_rate_limit_per_min: int = 300
     # Failed logins allowed per minute per IP (contract §3.1 / §3.6).
     login_max_failures_per_min: int = 5
+    # Scheduler tick interval for releasing scheduled messages (seconds).
+    scheduler_interval_seconds: int = 1
 
     def __post_init__(self) -> None:
         if not self.db_path:
@@ -74,4 +76,5 @@ class Settings:
             static_dir=_env_str("UNOTIFY_STATIC_DIR", "app/static") or "app/static",
             cors_origins=_env_str("UNOTIFY_CORS_ORIGINS", "*") or "*",
             public_base_url=_env_str("UNOTIFY_PUBLIC_BASE_URL", ""),
+            scheduler_interval_seconds=_env_int("UNOTIFY_SCHEDULER_INTERVAL_SECONDS", 1),
         )

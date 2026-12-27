@@ -214,7 +214,7 @@ async def ws_endpoint(websocket: WebSocket) -> None:
         )
 
         replay_rows = await db.fetchall(
-            MESSAGE_SELECT + " WHERE m.seq > ? ORDER BY m.seq ASC LIMIT ?",
+            MESSAGE_SELECT + " WHERE m.seq > ? AND m.notified_at IS NOT NULL ORDER BY m.seq ASC LIMIT ?",
             (since_seq, REPLAY_LIMIT),
         )
         for row in replay_rows:

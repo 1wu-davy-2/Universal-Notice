@@ -1,0 +1,245 @@
+# 万能通知 Universal Notice · Release 构建产物
+# 触发：推送 v* 标签，或在 Actions 页手动 workflow_dispatch（可填 release tag，留空用 sha-<short>）。
+# 产物：debug APK、控制台 dist zip、SDK zip、Docker 镜像 tar.gz，统一汇总到一个 GitHub Release。
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag（手动触发时使用；留空则用 sha-<short>）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  # 1) Android：JVM 单测 + debug APK
+  android:
+    name: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [ -z "$TAG" ]; then TAG="sha-${GITHUB_SHA::7}"; fi
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17 (temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Test and assemble debug APK
+        working-directory: android
+        run: gradle testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Stage APK with release name
+        run: |
+          mkdir -p stage
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+            "stage/universal-notice-${{ steps.tag.outputs.tag }}-debug.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: stage/
+          retention-days: 14
+          if-no-files-found: error
+
+  # 2) Web 控制台：npm ci + 生产构建 → dist zip
+  console:
+    name: console
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [ -z "$TAG" ]; then TAG="sha-${GITHUB_SHA::7}"; fi
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+
+      - name: Install and build
+        working-directory: console
+        run: |
+          npm ci
+          npm run build
+
+      - name: Zip console dist
+        working-directory: console
+        run: zip -r "../universal-notice-${{ steps.tag.outputs.tag }}-console-dist.zip" dist
+
+      - name: Upload console-dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-dist
+          path: universal-notice-*-console-dist.zip
+          retention-days: 14
+          if-no-files-found: error
+
+  # 3) SDK：打包 sdk/ 目录
+  sdk:
+    name: sdk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [ -z "$TAG" ]; then TAG="sha-${GITHUB_SHA::7}"; fi
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Zip SDK
+        run: zip -r "universal-notice-${{ steps.tag.outputs.tag }}-sdk.zip" sdk
+
+      - name: Upload SDK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk
+          path: universal-notice-*-sdk.zip
+          retention-days: 14
+          if-no-files-found: error
+
+  # 4) Docker 镜像：构建根 Dockerfile（多阶段自建）→ docker save 打成 gzip tar.gz
+  docker-tar:
+    name: docker-tar
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [ -z "$TAG" ]; then TAG="sha-${GITHUB_SHA::7}"; fi
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        run: docker build -t "universal-notice:${{ steps.tag.outputs.tag }}" .
+
+      - name: Save image to gzip tar.gz
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          docker save "universal-notice:${TAG}" \
+            | gzip > "universal-notice-${TAG}-docker-image-amd64.tar.gz"
+          ls -lh "universal-notice-${TAG}-docker-image-amd64.tar.gz"
+
+      - name: Upload docker image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: universal-notice-*-docker-image-amd64.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+
+  # 5) 汇总：下载全部产物 → 统一命名 → SHA256SUMS → 发布 GitHub Release
+  release:
+    name: release
+    needs: [android, console, sdk, docker-tar]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+            if [ -z "$TAG" ]; then TAG="sha-${GITHUB_SHA::7}"; fi
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: artifacts/apk
+
+      - name: Download console-dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: console-dist
+          path: artifacts/console-dist
+
+      - name: Download SDK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: sdk
+          path: artifacts/sdk
+
+      - name: Download docker image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+          path: artifacts/docker-image
+
+      - name: Normalize artifact names
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          mkdir -p release
+          cp "artifacts/apk/universal-notice-${TAG}-debug.apk" "release/"
+          cp "artifacts/console-dist/universal-notice-${TAG}-console-dist.zip" "release/"
+          cp "artifacts/sdk/universal-notice-${TAG}-sdk.zip" "release/"
+          cp "artifacts/docker-image/universal-notice-${TAG}-docker-image-amd64.tar.gz" "release/"
+          cd release
+          sha256sum universal-notice-* > SHA256SUMS.txt
+          ls -lh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            release/universal-notice-${{ steps.tag.outputs.tag }}-debug.apk
+            release/universal-notice-${{ steps.tag.outputs.tag }}-console-dist.zip
+            release/universal-notice-${{ steps.tag.outputs.tag }}-sdk.zip
+            release/universal-notice-${{ steps.tag.outputs.tag }}-docker-image-amd64.tar.gz
+            release/SHA256SUMS.txt

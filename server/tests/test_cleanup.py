@@ -17,7 +17,7 @@ async def test_schema_bootstrap_pragmas_and_tables(tmp_path):
     db = Database(str(tmp_path / "nested" / "raw.db"))
     await db.connect()
     try:
-        assert await db.user_version() == 1
+        assert await db.user_version() == 2
         journal = await db.fetchone("PRAGMA journal_mode")
         assert str(journal[0]).lower() == "wal"
         foreign_keys = await db.fetchone("PRAGMA foreign_keys")
@@ -34,7 +34,7 @@ async def test_schema_bootstrap_pragmas_and_tables(tmp_path):
         again = Database(str(tmp_path / "nested" / "raw.db"))
         await again.connect()
         try:
-            assert await again.user_version() == 1
+            assert await again.user_version() == 2
         finally:
             await again.close()
     finally:

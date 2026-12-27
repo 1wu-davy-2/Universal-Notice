@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,17 +16,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.universalnotice.app.service.ConnState
 import com.universalnotice.app.util.formatMillisLocal
@@ -128,6 +136,8 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            QuietHoursSection(vm)
+
             SectionTitle("后台保活")
             OutlinedButton(
                 onClick = onOpenHyperOs,
@@ -205,6 +215,117 @@ private fun InfoRow(label: String, value: String, valueColor: Color = Color.Unsp
             color = if (valueColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else valueColor,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+@Composable
+private fun QuietHoursSection(vm: AppViewModel) {
+    val state by vm.quietHours.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) { vm.loadSettings() }
+    LaunchedEffect(state.saved) {
+        if (state.saved) {
+            Toast.makeText(context, "已保存", Toast.LENGTH_SHORT).show()
+            vm.clearQuietHoursSaved()
+        }
+    }
+
+    SectionTitle("免打扰时段")
+
+    when {
+        state.loading && state.loadError == null -> {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "正在加载设置…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        state.loadError != null -> {
+            val loadError = state.loadError ?: ""
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = loadError,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { vm.loadSettings() }) { Text("重试") }
+            }
+        }
+        else -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("启用免打扰", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "安静时段内普通推送延后到结束时刻统一提醒；紧急（urgent）通知例外、立即送达。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.enabled,
+                    onCheckedChange = { vm.updateQuietHours(enabled = it) }
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = state.start,
+                    onValueChange = { vm.updateQuietHours(start = it) },
+                    label = { Text("开始") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    placeholder = { Text("23:00") },
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = state.end,
+                    onValueChange = { vm.updateQuietHours(end = it) },
+                    label = { Text("结束") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    placeholder = { Text("09:30") },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = state.timezone,
+                onValueChange = { vm.updateQuietHours(timezone = it) },
+                label = { Text("时区") },
+                singleLine = true,
+                placeholder = { Text("Asia/Shanghai") },
+                supportingText = { Text("IANA 时区名，如 Asia/Shanghai") },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            val saveError = state.saveError
+            if (!saveError.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    saveError,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { vm.saveQuietHours() }, enabled = !state.saving) {
+                Text(if (state.saving) "保存中…" else "保存")
+            }
+        }
     }
 }
 

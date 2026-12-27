@@ -54,8 +54,17 @@ object PlainText {
     fun preview(text: String, max: Int = 120): String =
         truncate(ANY_SPACE.replace(text, " ").trim(), max)
 
+    /** 已知 format 枚举（v1.1：text | markdown | html | code | image | auto）。 */
+    private val KNOWN_FORMATS = setOf("text", "markdown", "html", "code", "image", "auto")
+
+    /** 规范化 format：小写；未知/空值回退 text（服务端 auto 已解析为具体格式，App 收到未知值一律按 text）。 */
+    fun normalizeFormat(format: String?): String {
+        val f = format?.trim()?.lowercase() ?: return "text"
+        return if (f in KNOWN_FORMATS) f else "text"
+    }
+
     /** 按 format 把正文转成纯文本（未截断）。 */
-    fun summary(body: String, format: String): String = when (format.lowercase()) {
+    fun summary(body: String, format: String): String = when (normalizeFormat(format)) {
         "markdown" -> markdownToPlain(body)
         "html" -> htmlToPlain(body)
         else -> body.trim()
@@ -63,6 +72,22 @@ object PlainText {
 
     /** 通知 BigText 正文：正文转纯文本并截断到 1500 字。 */
     fun notifySummary(body: String, format: String): String = truncate(summary(body, format), 1500)
+
+    /** 图片消息摘要前缀。 */
+    const val IMAGE_PREFIX = "[图片]"
+
+    /**
+     * 消息一行摘要（通知 BigText / 列表预览共用）：
+     * - image → `[图片] <title>`（正文是图片 URL，不作为摘要文本）；
+     * - 其余 → 正文纯文本压缩空白后截断到 max。
+     */
+    fun messageSummary(body: String, title: String, format: String, max: Int = 120): String {
+        if (normalizeFormat(format) == "image") {
+            val t = title.trim()
+            return if (t.isEmpty()) IMAGE_PREFIX else "$IMAGE_PREFIX $t"
+        }
+        return preview(summary(body, format), max)
+    }
 
     // ------------------------------------------------------------------ Markdown → 纯文本
 

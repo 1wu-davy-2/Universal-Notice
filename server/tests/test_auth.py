@@ -36,14 +36,14 @@ async def test_healthz(client):
     assert resp.status_code == 200
     body = resp.json()
     assert body["status"] == "ok"
-    assert body["version"] == "1.0.0"
+    assert body["version"] == "1.1.0"
     assert TIME_RE.fullmatch(body["time"])
 
 
 async def test_root_reports_console_not_built(client):
     resp = await client.get("/")
     assert resp.status_code == 200
-    assert resp.json() == {"name": "Universal Notice", "version": "1.0.0", "message": "console not built"}
+    assert resp.json() == {"name": "Universal Notice", "version": "1.1.0", "message": "console not built"}
 
 
 async def test_api_responses_carry_nosniff_and_error_shape(client):
@@ -112,7 +112,7 @@ async def test_me_returns_user_and_server_info(client):
     assert resp.json() == {
         "id": 1,
         "username": "admin",
-        "server_version": "1.0.0",
+        "server_version": "1.1.0",
         "ws_path": "/api/v1/ws",
     }
 

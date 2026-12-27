@@ -25,7 +25,9 @@ from .ratelimit import SlidingWindowLimiter
 from .routes import auth as auth_routes
 from .routes import messages as message_routes
 from .routes import notify as notify_routes
+from .routes import settings as settings_routes
 from .routes import sources as source_routes
+from .scheduler import scheduler_loop
 from .security import generate_admin_password, hash_password
 from .ws import ConnectionManager, router as ws_router
 
@@ -112,9 +114,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 cleanup_loop(db, effective.retention_days), name="unotify-cleanup"
             )
             application.state.cleanup_task = cleanup_task
+            scheduler_task = asyncio.create_task(
+                scheduler_loop(db, application.state.ws_hub, effective.scheduler_interval_seconds),
+                name="unotify-scheduler",
+            )
+            application.state.scheduler_task = scheduler_task
             try:
                 yield
             finally:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await scheduler_task
                 cleanup_task.cancel()
                 with suppress(asyncio.CancelledError, Exception):
                     await cleanup_task
@@ -201,6 +211,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(source_routes.router)
     app.include_router(notify_routes.router)
     app.include_router(message_routes.router)
+    app.include_router(settings_routes.router)
     app.include_router(ws_router)
 
     # ------------------------------------------------------------------ static console hosting

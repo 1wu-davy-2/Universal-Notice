@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api, errorMessage } from '../api';
 import MessageDetail from '../components/MessageDetail';
-import { formatShortTime, previewText, priorityColor } from '../format';
+import { formatRemindLabel, formatShortTime, isPending, previewText, priorityColor } from '../format';
 import type { Message, MessageQuery, Source } from '../types';
 
 const PAGE_LIMIT = 30;
@@ -30,6 +30,7 @@ export default function InboxPage() {
   // 筛选条件
   const [sourceId, setSourceId] = useState<number | null>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [includeScheduled, setIncludeScheduled] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [q, setQ] = useState('');
 
@@ -87,11 +88,12 @@ export default function InboxPage() {
       const params: MessageQuery = { limit: extra?.limit ?? PAGE_LIMIT };
       if (sourceId !== null) params.source_id = sourceId;
       if (unreadOnly) params.unread = 1;
+      if (includeScheduled) params.include_scheduled = 1;
       if (q !== '') params.q = q;
       if (extra?.before_seq !== undefined) params.before_seq = extra.before_seq;
       return params;
     },
-    [sourceId, unreadOnly, q],
+    [sourceId, unreadOnly, includeScheduled, q],
   );
 
   const applyReadState = useCallback((id: string, readAt: string | null) => {
@@ -369,6 +371,14 @@ export default function InboxPage() {
             />
             <span>仅未读</span>
           </label>
+          <label className="checkbox-inline">
+            <input
+              type="checkbox"
+              checked={includeScheduled}
+              onChange={(event) => setIncludeScheduled(event.target.checked)}
+            />
+            <span>显示定时提醒</span>
+          </label>
         </div>
         <form className="search-form" onSubmit={handleSearchSubmit}>
           <input
@@ -439,6 +449,7 @@ export default function InboxPage() {
                 {messages.map((m) => {
                   const unread = m.read_at === null;
                   const selected = m.id === selectedId;
+                  const pending = isPending(m);
                   return (
                     <li key={m.id} className="msg-li">
                       <button
@@ -459,6 +470,7 @@ export default function InboxPage() {
                           <span className="msg-title-row">
                             {unread && <span className="unread-dot" aria-hidden="true" />}
                             <span className="msg-title">{m.title !== '' ? m.title : '(无标题)'}</span>
+                            {pending && <span className="remind-badge">{formatRemindLabel(m.notify_at)}</span>}
                             {unread && <span className="sr-only">未读</span>}
                           </span>
                           <span className="msg-preview">{itemPreview(m)}</span>

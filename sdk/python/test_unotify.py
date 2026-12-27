@@ -115,7 +115,8 @@ class StubHandler(BaseHTTPRequestHandler):
                                          "updated_at": "2026-12-27T14:01:00Z", "updated": True})
         return self._send_json(201, {"id": "01JCX0000000000000000000001", "seq": 5,
                                      "created_at": "2026-12-27T14:00:00Z",
-                                     "updated_at": "2026-12-27T14:00:00Z", "updated": False})
+                                     "updated_at": "2026-12-27T14:00:00Z", "updated": False,
+                                     "notify_at": "2026-12-27T14:00:00Z"})
 
 
 class StubServerTestCase(unittest.TestCase):
@@ -644,6 +645,111 @@ class CliTests(StubServerTestCase):
         for bad in ("0", "6", "higer", "", "high1"):
             with self.assertRaises(Exception):
                 unotify._priority_value(bad)
+
+
+class V11Tests(StubServerTestCase):
+    """v1.1：format=image/auto、定时提醒三参数、notify_at 输出。"""
+
+    def base_argv(self):
+        return ["--url", self.url, "--token", GOOD_TOKEN]
+
+    def test_cli_format_image_and_auto(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "图片", "--format", "image", "--body", "https://example.com/a.png",
+        ])
+        self.assertEqual(code, 0, err)
+        payload = self.last_request()["json"]
+        self.assertEqual(payload["format"], "image")
+        self.assertEqual(payload["body"], "https://example.com/a.png")
+
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "自动", "--format", "auto", "--body", "**加粗**",
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.last_request()["json"]["format"], "auto")
+
+    def test_cli_remind_at_payload(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "定时", "--body", "x", "--remind-at", "2026-12-28T09:00:00Z", "--json",
+        ])
+        self.assertEqual(code, 0, err)
+        payload = self.last_request()["json"]
+        self.assertEqual(payload["remind_at"], "2026-12-28T09:00:00Z")
+        self.assertNotIn("remind_after_seconds", payload)
+        self.assertNotIn("remind_time", payload)
+
+    def test_cli_remind_after_seconds_payload(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "延时", "--body", "x", "--remind-after-seconds", "600", "--json",
+        ])
+        self.assertEqual(code, 0, err)
+        payload = self.last_request()["json"]
+        self.assertEqual(payload["remind_after_seconds"], 600)
+        self.assertNotIn("remind_at", payload)
+        self.assertNotIn("remind_time", payload)
+
+    def test_cli_remind_time_payload(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "每日提醒", "--body", "x", "--remind-time", "09:00", "--json",
+        ])
+        self.assertEqual(code, 0, err)
+        payload = self.last_request()["json"]
+        self.assertEqual(payload["remind_time"], "09:00")
+        self.assertNotIn("remind_at", payload)
+        self.assertNotIn("remind_after_seconds", payload)
+
+    def test_cli_remind_mutex_rejected_locally(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "t", "--body", "b",
+            "--remind-at", "2026-12-28T09:00:00Z", "--remind-time", "09:00",
+        ])
+        self.assertEqual(code, 2)
+        self.assertIn("not allowed with argument", err)
+        self.assertEqual(self.httpd.requests, [])
+
+    def test_cli_remind_after_seconds_out_of_range(self):
+        for bad in ("0", "2592001"):
+            code, out, err = self.run_cli(self.base_argv() + [
+                "send", "--title", "t", "--body", "b", "--remind-after-seconds", bad,
+            ])
+            self.assertEqual(code, 1, err)
+            self.assertIn("remind-after-seconds", err)
+        self.assertEqual(self.httpd.requests, [])
+
+    def test_cli_remind_time_bad_format(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "t", "--body", "b", "--remind-time", "9:00",
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("HH:MM", err)
+        self.assertEqual(self.httpd.requests, [])
+
+    def test_print_result_includes_notify_at(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            unotify._print_send_result(
+                {"id": "01JCX", "seq": 5, "created_at": "2026-12-27T14:00:00Z",
+                 "notify_at": "2026-12-27T15:00:00Z"},
+                False,
+            )
+        self.assertIn("notify_at=2026-12-27T15:00:00Z", buf.getvalue())
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            unotify._print_send_result(
+                {"id": "01JCX", "seq": 5, "notify_at": "2026-12-27T15:00:00Z"}, True,
+            )
+        self.assertIn('"notify_at": "2026-12-27T15:00:00Z"', buf.getvalue())
+
+    def test_cli_output_includes_notify_at(self):
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "t", "--body", "b",
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertIn("notify_at=2026-12-27T14:00:00Z", out)
+
+    def test_version(self):
+        self.assertEqual(unotify.__version__, "1.1.0")
 
 
 if __name__ == "__main__":

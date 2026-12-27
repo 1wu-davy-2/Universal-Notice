@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { errorMessage } from '../api';
-import { FORMAT_LABELS, formatDateTime, priorityColor, priorityLabel } from '../format';
+import { FORMAT_LABELS, formatDateTime, formatRemindLabel, isPending, priorityColor, priorityLabel } from '../format';
 import type { Action, Message } from '../types';
 import CopyButton from './CopyButton';
 import HtmlPreview from './HtmlPreview';
@@ -22,8 +22,36 @@ export function isHttpUrl(value: string | null | undefined): value is string {
   return typeof value === 'string' && /^https?:\/\//i.test(value.trim());
 }
 
+function ImageBody({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  // 切换不同图片消息时重置失败态，避免沿用上一条的占位结果
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+  if (!isHttpUrl(url)) {
+    return <div className="empty-inline">图片链接无效</div>;
+  }
+  if (failed) {
+    return <div className="empty-inline img-failed">图片加载失败</div>;
+  }
+  return (
+    <div className="img-body">
+      <img
+        className="img-body-img"
+        src={url}
+        alt="消息图片"
+        onError={() => setFailed(true)}
+        referrerPolicy="no-referrer"
+        loading="lazy"
+      />
+    </div>
+  );
+}
+
 function renderBody(message: Message) {
   switch (message.format) {
+    case 'image':
+      return <ImageBody url={message.body} />;
     case 'markdown':
       return (
         <div className="md">
@@ -114,6 +142,7 @@ export default function MessageDetail({ message, onMarkUnread, onDelete, onBack 
   };
 
   const unread = message.read_at === null;
+  const pending = isPending(message);
 
   return (
     <article className="detail" aria-label={message.title !== '' ? message.title : '(无标题)'}>
@@ -131,7 +160,8 @@ export default function MessageDetail({ message, onMarkUnread, onDelete, onBack 
             <span>{message.source.name}</span>
           </span>
           <span className="detail-time">{formatDateTime(message.created_at)}</span>
-          <span className="chip">{FORMAT_LABELS[message.format]}</span>
+          <span className="chip">{FORMAT_LABELS[message.format] ?? '其他'}</span>
+          {pending && <span className="chip remind-badge">{formatRemindLabel(message.notify_at)}</span>}
           <span className="chip">
             <span className="chip-dot" style={{ background: priorityColor(message.priority) }} aria-hidden="true" />
             {priorityLabel(message.priority)}

@@ -1,0 +1,40 @@
+# ============================================================================
+# 万能通知 Universal Notice · 单容器 HTTP 模式（无域名 / 无 Caddy / 无证书）
+#
+# 直接把容器 8080 映射到宿主机 8080：
+#   http://<服务器IP>:8080/  （控制台 + API）
+#
+# 用法（在仓库根目录执行）：
+#   # A. 用 GHCR 官方镜像
+#   docker compose --env-file .env -f deploy/docker-compose.http.yml up -d
+#
+#   # B. 从本地源码构建（build 块指向仓库根 Dockerfile；等价于 install.sh --build）
+#   docker compose --env-file .env -f deploy/docker-compose.http.yml build
+#   docker compose --env-file .env -f deploy/docker-compose.http.yml up -d
+#
+# 安全提示：此模式只适合本机调试 / 内网 / 前置已有反代的场景；
+#   Token 走明文 HTTP，不要直接暴露到公网。需要公网 HTTPS 请用
+#   docker-compose.ghcr.yml（有域名 + Caddy 自动证书）。
+# ============================================================================
+services:
+  server:
+    image: ${UNOTIFY_IMAGE:-ghcr.io/1wu-davy-2/universal-notice:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      UNOTIFY_ADMIN_USERNAME: ${UNOTIFY_ADMIN_USERNAME:-admin}
+      UNOTIFY_ADMIN_PASSWORD: ${UNOTIFY_ADMIN_PASSWORD:-}
+      UNOTIFY_RETENTION_DAYS: ${UNOTIFY_RETENTION_DAYS:-30}
+      UNOTIFY_RATE_LIMIT_PER_MIN: ${UNOTIFY_RATE_LIMIT_PER_MIN:-60}
+      UNOTIFY_MAX_BODY_BYTES: ${UNOTIFY_MAX_BODY_BYTES:-65536}
+      UNOTIFY_CORS_ORIGINS: ${UNOTIFY_CORS_ORIGINS:-*}
+      UNOTIFY_PUBLIC_BASE_URL: ${UNOTIFY_PUBLIC_BASE_URL:-}
+    volumes:
+      - unotify-data:/data
+    ports:
+      - "8080:8080"
+
+volumes:
+  unotify-data:

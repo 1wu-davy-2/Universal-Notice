@@ -32,11 +32,16 @@ async def list_messages(
     source_id: int | None = Query(default=None),
     unread: int | None = Query(default=None, ge=0, le=1),
     q: str | None = Query(default=None, max_length=64),
+    include_scheduled: int | None = Query(default=0, ge=0, le=1),
     session: SessionContext = Depends(get_current_session),
 ) -> dict[str, Any]:
     db: Database = request.app.state.db
     where: list[str] = []
     params: list[Any] = []
+
+    if not include_scheduled:
+        # Default: only delivered messages; pending scheduled messages are hidden.
+        where.append("m.notified_at IS NOT NULL")
 
     if source_id is not None:
         where.append("m.source_id = ?")

@@ -6,7 +6,7 @@
 sdk/
 ├── python/
 │   ├── unotify.py       # 单文件 Python SDK + CLI（纯标准库，Python ≥ 3.8）
-│   └── test_unotify.py  # 36 个 unittest（本地 http.server 桩）
+│   └── test_unotify.py  # 46 个 unittest（本地 http.server 桩）
 ├── examples/
 │   ├── send.sh          # bash + curl
 │   ├── send.mjs         # Node 18+ 原生 fetch
@@ -65,15 +65,19 @@ except UnotifyError as e:
 ## 3. CLI 速查
 
 ```bash
-python sdk/python/unotify.py --help          # 完整中文说明 + 6 个示例
+python sdk/python/unotify.py --help          # 完整中文说明 + 示例
 python sdk/python/unotify.py ping
 python sdk/python/unotify.py send --title "备份完成" --body "磁盘备份 **成功**" --format markdown --priority default
 python sdk/python/unotify.py send --title "AI 日报 · 12-27" --body-file report.md --format markdown
 cat report.md | python sdk/python/unotify.py send --title "日报" --body-file - --format markdown
+python sdk/python/unotify.py send --title "图片通知" --format image --body https://example.com/a.png
+python sdk/python/unotify.py send --title "自动格式" --body "**加粗**" --format auto
+python sdk/python/unotify.py send --title "延时提醒" --body "备份完成" --remind-after-seconds 600
+python sdk/python/unotify.py send --title "每日提醒" --body "下午 3 点上线" --remind-time 09:00
 python sdk/python/unotify.py test            # 内置测试通知（标题「万能通知 · 测试」，code=123456）
 ```
 
-`send` 参数：`--title`、`--body` / `--body-file PATH`（`-` 读 stdin，与 `--body` 互斥）、`--format {text,markdown,html,code}`、`--priority {min,low,default,high,urgent,1..5}`、`--tag`（多次或逗号分隔）、`--code`、`--copy "标签=值"`（多次；省略标签如 `--copy 482913` → 「复制验证码」）、`--click URL`、`--dedup-key KEY`、`--ttl SECONDS`、`--json`。
+`send` 参数：`--title`、`--body` / `--body-file PATH`（`-` 读 stdin，与 `--body` 互斥）、`--format {text,markdown,html,code,image,auto}`（`image` 的 `body` 为图片 URL；`auto` 由服务端解析）、`--priority {min,low,default,high,urgent,1..5}`、`--tag`（多次或逗号分隔）、`--code`、`--copy "标签=值"`（多次；省略标签如 `--copy 482913` → 「复制验证码」）、`--click URL`、`--dedup-key KEY`、`--ttl SECONDS`、定时提醒（三者互斥）`--remind-at ISO8601` / `--remind-after-seconds SECONDS`（1..2592000）/ `--remind-time HH:MM`、`--json`。
 全局参数 `--url` / `--token` 优先于环境变量 `UNOTIFY_URL` / `UNOTIFY_TOKEN`，可写在子命令前或后。
 退出码：`0` 成功；`1` 网络错误或服务端返回非 2xx（错误解析 `{"error":{...}}` 打印到 stderr）；`2` 参数错误。
 
@@ -272,4 +276,4 @@ go run sdk/examples/send.go          # Go 标准库
 python -m unittest discover -s sdk/python -p "test_*.py" -v
 ```
 
-测试用 `http.server.ThreadingHTTPServer` 在随机端口起桩，覆盖：`send` 的 method/path/Authorization/Content-Type/JSON 体、`None` 字段省略与别名、`send_code` / `send_report_file` / `ping`、422/401/413/429 错误解析、非 JSON 错误体回退、连接拒绝的可读提示，以及 CLI 的 `send / ping / test`、`--body-file`（文件与 stdin）、互斥参数、`--copy` 解析、`--json`、环境变量与 `--url/--token` 优先级。
+测试用 `http.server.ThreadingHTTPServer` 在随机端口起桩，覆盖：`send` 的 method/path/Authorization/Content-Type/JSON 体、`None` 字段省略与别名、`send_code` / `send_report_file` / `ping`、422/401/413/429 错误解析、非 JSON 错误体回退、连接拒绝的可读提示，以及 CLI 的 `send / ping / test`、`--body-file`（文件与 stdin）、互斥参数、`--copy` 解析、`--json`、环境变量与 `--url/--token` 优先级；v1.1 另覆盖 `format=image/auto`、`--remind-at / --remind-after-seconds / --remind-time` 的 payload 写入、互斥本地拦截、秒数范围与 `HH:MM` 格式校验、响应 `notify_at` 在普通与 `--json` 输出中可见。

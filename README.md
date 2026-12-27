@@ -37,6 +37,29 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 4. **部署上线**：按 `docs/03-部署指南.md` 在服务器 `docker compose up -d --build`，得到 `https://<你的域名>`。
 5. **接入**：按 `docs/04-接入指南.md` 创建来源并推送；按 `docs/05-小米澎湃OS设置指南.md` 在手机上完成保活设置。
 
+## 部署产物与镜像（v1.1）
+
+- **GitHub Releases 构建产物**：推送 `v*` 标签或手动触发 Release 工作流后，在
+  [Releases](https://github.com/1wu-davy-2/Universal-Notice/releases) 下载：debug APK、控制台 dist zip、SDK zip、
+  Docker 镜像 tar.gz（附 `SHA256SUMS.txt`）。
+- **GHCR Docker 镜像**：`ghcr.io/1wu-davy-2/universal-notice`（`latest` / 分支名 / `sha-<commit>` / 语义化版本标签）。
+
+  ```bash
+  # 单容器最快验证
+  docker run -d --name unotify -p 8080:8080 -v unotify-data:/data \
+    -e UNOTIFY_ADMIN_PASSWORD='<强密码>' \
+    ghcr.io/1wu-davy-2/universal-notice:latest
+
+  # 有域名 + Caddy 自动 HTTPS / 无域名 HTTP 单容器（见 deploy/ 下两个 compose）
+  docker compose --env-file .env -f deploy/docker-compose.ghcr.yml up -d
+  docker compose -f deploy/docker-compose.http.yml up -d
+
+  # 一键脚本（自动生成 .env 与随机密码，按域名有无选模式；--build 本地源码构建）
+  bash deploy/install.sh
+  ```
+
+- **AI agent 一键部署**：面向 agent 的可照抄操作手册见 [`AGENTS.md`](AGENTS.md)（部署方式、环境变量、登录→建来源→推送的完整 curl 链、备份提示）。
+
 ## 文档索引
 
 | 文档 | 内容 |
@@ -48,6 +71,7 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 | [05-小米澎湃OS设置指南](docs/05-小米澎湃OS设置指南.md) | HyperOS 自启动、后台锁定、通知与锁屏保活设置 |
 | [06-验收清单](docs/06-验收清单.md) | 逐任务可执行的验收命令与通过标准 |
 | [07-WorkBuddy任务分配](docs/07-WorkBuddy任务分配.md) | 任务拆分、并发边界、直接调用 WorkBuddy CLI 的结论 |
+| [AGENTS.md](AGENTS.md) | AI agent 部署手册：部署方式、环境变量、登录→建来源→推送 curl 链、备份 |
 | [workbuddy/README](workbuddy/README.md) | 复制即用的 4 段提示词 |
 
 ## 许可

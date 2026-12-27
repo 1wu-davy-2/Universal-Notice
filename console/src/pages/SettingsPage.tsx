@@ -3,9 +3,23 @@ import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, clearToken, errorMessage } from '../api';
 import CopyButton from '../components/CopyButton';
-import type { Me, PairingCode } from '../types';
+import type { Me, PairingCode, QuietHours } from '../types';
 
 const PASSWORD_MIN_LENGTH = 8;
+
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const TIMEZONE_PRESETS = [
+  'Asia/Shanghai',
+  'Asia/Hong_Kong',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+  'Europe/London',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Los_Angeles',
+  'UTC',
+];
 
 function buildCurl(origin: string): string {
   return `curl -X POST '${origin}/api/v1/notify' -H 'Authorization: Bearer uns_你的Token' -H 'Content-Type: application/json' -d '{"title":"测试","body":"**你好**，世界","format":"markdown","priority":"high","code":"123456"}'`;
@@ -39,6 +53,74 @@ export default function SettingsPage() {
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  // 免打扰时段
+  const [qhLoading, setQhLoading] = useState(true);
+  const [qhError, setQhError] = useState<string | null>(null);
+  const [qhBusy, setQhBusy] = useState(false);
+  const [qhErrorMsg, setQhErrorMsg] = useState<string | null>(null);
+  const [qhSuccess, setQhSuccess] = useState<string | null>(null);
+  const [qhEnabled, setQhEnabled] = useState(false);
+  const [qhStart, setQhStart] = useState('23:00');
+  const [qhEnd, setQhEnd] = useState('09:30');
+  const [qhTimezone, setQhTimezone] = useState('Asia/Shanghai');
+
+  const applyQhForm = useCallback((value: QuietHours) => {
+    setQhEnabled(value.enabled);
+    setQhStart(value.start);
+    setQhEnd(value.end);
+    setQhTimezone(value.timezone);
+  }, []);
+
+  const loadSettings = useCallback(async () => {
+    setQhLoading(true);
+    setQhError(null);
+    setQhErrorMsg(null);
+    try {
+      const res = await api.getSettings();
+      applyQhForm(res.quiet_hours);
+    } catch (err) {
+      setQhError(errorMessage(err));
+    } finally {
+      setQhLoading(false);
+    }
+  }, [applyQhForm]);
+
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
+
+  const handleSaveQuietHours = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (qhBusy) return;
+    setQhErrorMsg(null);
+    setQhSuccess(null);
+    if (!HHMM_RE.test(qhStart)) {
+      setQhErrorMsg('开始时间格式应为 HH:MM（如 23:00）');
+      return;
+    }
+    if (!HHMM_RE.test(qhEnd)) {
+      setQhErrorMsg('结束时间格式应为 HH:MM（如 09:30）');
+      return;
+    }
+    const timezone = qhTimezone.trim();
+    if (timezone === '') {
+      setQhErrorMsg('请填写时区（IANA 时区名，如 Asia/Shanghai）');
+      return;
+    }
+    setQhBusy(true);
+    try {
+      const res = await api.patchSettings({
+        quiet_hours: { enabled: qhEnabled, start: qhStart, end: qhEnd, timezone },
+      });
+      applyQhForm(res.quiet_hours);
+      setQhSuccess('已保存');
+    } catch (err) {
+      setQhErrorMsg(errorMessage(err));
+    } finally {
+      setQhBusy(false);
+    }
+  };
 
   // 退出
   const [loggingOut, setLoggingOut] = useState(false);
@@ -226,6 +308,88 @@ export default function SettingsPage() {
             <div className="banner banner-error" role="alert">
               {pairingError}
             </div>
+          )}
+        </section>
+
+        <section className="card settings-card" aria-labelledby="settings-quiet-title">
+          <h2 id="settings-quiet-title">免打扰时段</h2>
+          <p className="settings-desc">
+            安静时段内普通推送会延后到结束时刻统一提醒；紧急（urgent）通知例外、立即送达；到点前消息在收件箱展示为定时提醒。
+          </p>
+          {qhLoading ? (
+            <p className="field-hint">加载中…</p>
+          ) : qhError !== null ? (
+            <div className="banner banner-error" role="alert">
+              <span>免打扰设置加载失败：{qhError}</span>
+              <button type="button" className="btn btn-sm banner-action" onClick={() => void loadSettings()}>
+                重试
+              </button>
+            </div>
+          ) : (
+            <form className="form-stack form-narrow" onSubmit={(event) => void handleSaveQuietHours(event)} noValidate>
+              <label className="field">
+                <span className="field-label">启用免打扰</span>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={qhEnabled}
+                    onChange={(event) => setQhEnabled(event.target.checked)}
+                  />
+                  <span>{qhEnabled ? '已启用' : '已关闭'}</span>
+                </label>
+              </label>
+              <div className="form-grid">
+                <label className="field">
+                  <span className="field-label">开始时间</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={qhStart}
+                    onChange={(event) => setQhStart(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">结束时间</span>
+                  <input
+                    className="input"
+                    type="time"
+                    value={qhEnd}
+                    onChange={(event) => setQhEnd(event.target.value)}
+                  />
+                </label>
+              </div>
+              <label className="field">
+                <span className="field-label">时区（IANA 时区名）</span>
+                <input
+                  className="input"
+                  list="tz-list"
+                  value={qhTimezone}
+                  onChange={(event) => setQhTimezone(event.target.value)}
+                  placeholder="Asia/Shanghai"
+                  maxLength={64}
+                />
+                <datalist id="tz-list">
+                  {TIMEZONE_PRESETS.map((tz) => (
+                    <option key={tz} value={tz} />
+                  ))}
+                </datalist>
+              </label>
+              {qhErrorMsg !== null && (
+                <div className="banner banner-error" role="alert">
+                  {qhErrorMsg}
+                </div>
+              )}
+              {qhSuccess !== null && (
+                <div className="banner banner-success" role="status">
+                  {qhSuccess}
+                </div>
+              )}
+              <div>
+                <button type="submit" className="btn btn-primary" disabled={qhBusy}>
+                  {qhBusy ? '保存中…' : '保存'}
+                </button>
+              </div>
+            </form>
           )}
         </section>
 

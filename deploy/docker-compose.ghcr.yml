@@ -1,0 +1,56 @@
+# ============================================================================
+# 万能通知 Universal Notice · GHCR 镜像 + Caddy 自动 HTTPS（有域名模式）
+#
+# 与 docker-compose.yml 的区别：不本地构建，直接拉 GHCR 镜像
+#   ghcr.io/1wu-davy-2/universal-notice:latest（可用 UNOTIFY_IMAGE 覆盖 tag/地址）。
+#
+# 在「仓库根目录」执行：
+#   cp .env.example .env && vi .env        # 至少填 UNOTIFY_DOMAIN、UNOTIFY_ADMIN_PASSWORD
+#   docker compose --env-file .env -f deploy/docker-compose.ghcr.yml up -d
+#   docker compose --env-file .env -f deploy/docker-compose.ghcr.yml logs server | grep "INITIAL ADMIN PASSWORD"
+#
+# 结构：
+#   server  拉取 GHCR 镜像，监听容器内 8080，只 expose 不映射到宿主机；
+#           数据落命名卷 unotify-data（容器内 /data，含 SQLite unotify.db 与 WAL 文件）。
+#   caddy   caddy:2-alpine，监听 80/443（含 443/udp 给 HTTP/3），自动申请/续期 HTTPS 证书，反代到 server:8080。
+# 域名未解析到本机或 80/443 未放行时 Caddy 会反复重试证书，server 日志不受影响。
+# ============================================================================
+services:
+  server:
+    image: ${UNOTIFY_IMAGE:-ghcr.io/1wu-davy-2/universal-notice:latest}
+    restart: unless-stopped
+    environment:
+      UNOTIFY_DOMAIN: ${UNOTIFY_DOMAIN:-notice.example.com}
+      UNOTIFY_ADMIN_USERNAME: ${UNOTIFY_ADMIN_USERNAME:-admin}
+      UNOTIFY_ADMIN_PASSWORD: ${UNOTIFY_ADMIN_PASSWORD:-}
+      UNOTIFY_RETENTION_DAYS: ${UNOTIFY_RETENTION_DAYS:-30}
+      UNOTIFY_RATE_LIMIT_PER_MIN: ${UNOTIFY_RATE_LIMIT_PER_MIN:-60}
+      UNOTIFY_MAX_BODY_BYTES: ${UNOTIFY_MAX_BODY_BYTES:-65536}
+      UNOTIFY_CORS_ORIGINS: ${UNOTIFY_CORS_ORIGINS:-*}
+      UNOTIFY_PUBLIC_BASE_URL: ${UNOTIFY_PUBLIC_BASE_URL:-}
+    volumes:
+      - unotify-data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      # :? 表示 .env 里必须设置 UNOTIFY_DOMAIN，否则直接报错退出，避免用错域名申请证书
+      UNOTIFY_DOMAIN: ${UNOTIFY_DOMAIN:?请先在 .env 设置 UNOTIFY_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  unotify-data:
+  caddy-data:
+  caddy-config:

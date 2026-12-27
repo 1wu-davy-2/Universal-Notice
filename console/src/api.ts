@@ -8,6 +8,8 @@ import type {
   ReadAllResponse,
   ReadState,
   RotateTokenResponse,
+  SettingsResponse,
+  QuietHoursPatchBody,
   Source,
   SourceCreateRequest,
   SourceList,
@@ -195,6 +197,7 @@ function buildMessageQuery(params: MessageQuery): string {
   if (params.after_seq !== undefined) search.set('after_seq', String(params.after_seq));
   if (params.source_id !== undefined) search.set('source_id', String(params.source_id));
   if (params.unread !== undefined) search.set('unread', String(params.unread));
+  if (params.include_scheduled !== undefined) search.set('include_scheduled', String(params.include_scheduled));
   if (params.q !== undefined && params.q !== '') search.set('q', params.q);
   const qs = search.toString();
   return qs === '' ? '' : `?${qs}`;
@@ -227,6 +230,15 @@ export const api = {
 
   createPairingCode(): Promise<PairingCode> {
     return request<PairingCode>('/api/v1/auth/pairing-code', { method: 'POST' });
+  },
+
+  // ---- 设置（免打扰时段） ----
+  getSettings(): Promise<SettingsResponse> {
+    return request<SettingsResponse>('/api/v1/settings');
+  },
+
+  patchSettings(body: { quiet_hours: QuietHoursPatchBody }): Promise<SettingsResponse> {
+    return request<SettingsResponse>('/api/v1/settings', { method: 'PATCH', body });
   },
 
   // ---- 来源 ----

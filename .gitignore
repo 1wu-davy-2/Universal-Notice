@@ -10,7 +10,9 @@ venv/
 
 # --- Data / secrets ---
 .env
-data/
+# 只忽略运行时数据目录（锚定根目录与 server/），不要误伤 android/.../app/data 源码包
+/data/
+/server/data/
 *.db
 *.db-shm
 *.db-wal

@@ -7,6 +7,9 @@
 android
 data
 workbuddy
+.workbuddy
+e2e
+demo
 docs
 contracts
 sdk

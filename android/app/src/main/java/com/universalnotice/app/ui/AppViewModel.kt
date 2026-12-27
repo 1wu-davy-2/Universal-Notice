@@ -14,6 +14,8 @@ import com.universalnotice.app.notify.NotificationHelper
 import com.universalnotice.app.service.ConnState
 import com.universalnotice.app.service.ConnectionStateBus
 import com.universalnotice.app.service.NoticeService
+import com.universalnotice.app.util.QuietHoursValidator
+import com.universalnotice.app.util.buildQuietHoursPatch
 import com.universalnotice.app.util.isValidServerUrl
 import com.universalnotice.app.util.normalizeServerUrl
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,19 @@ data class LoginUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val info: String? = null
+)
+
+/** 免打扰时段设置页状态：加载 / 回填 / 保存 / 错误提示。 */
+data class QuietHoursUiState(
+    val loading: Boolean = false,
+    val loadError: String? = null,
+    val saving: Boolean = false,
+    val saveError: String? = null,
+    val saved: Boolean = false,
+    val enabled: Boolean = false,
+    val start: String = "23:00",
+    val end: String = "09:30",
+    val timezone: String = "Asia/Shanghai"
 )
 
 /**
@@ -93,6 +108,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _login = MutableStateFlow(LoginUiState())
     val loginState: StateFlow<LoginUiState> = _login
+
+    private val _quietHours = MutableStateFlow(QuietHoursUiState())
+    val quietHours: StateFlow<QuietHoursUiState> = _quietHours
 
     /** 收件箱可见列表：本地 Room 数据 → 来源筛选 → 未读筛选 → 搜索结果 id 集合，按 seq 倒序。 */
     val visibleMessages: StateFlow<List<MessageDto>> = combine(
@@ -355,6 +373,79 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         NotificationHelper.showTestNotification(getApplication())
     }
 
+    // ------------------------------------------------------------ 免打扰时段
+
+    /** 进入设置页拉取 GET /api/v1/settings，失败保留错误行 + 可重试，不崩。 */
+    fun loadSettings() {
+        if (_quietHours.value.loading) return
+        viewModelScope.launch {
+            _quietHours.value = _quietHours.value.copy(loading = true, loadError = null)
+            try {
+                val res = repo.fetchSettings()
+                val q = res.quietHours
+                _quietHours.value = QuietHoursUiState(
+                    enabled = q.enabled,
+                    start = q.start,
+                    end = q.end,
+                    timezone = q.timezone
+                )
+            } catch (e: Exception) {
+                _quietHours.value = _quietHours.value.copy(
+                    loading = false,
+                    loadError = friendlyError(e)
+                )
+            }
+        }
+    }
+
+    /** 本地编辑回填（开关 / 开始 / 结束 / 时区），不触网。 */
+    fun updateQuietHours(enabled: Boolean? = null, start: String? = null, end: String? = null, timezone: String? = null) {
+        val cur = _quietHours.value
+        _quietHours.value = cur.copy(
+            enabled = enabled ?: cur.enabled,
+            start = start ?: cur.start,
+            end = end ?: cur.end,
+            timezone = timezone ?: cur.timezone,
+            saveError = null
+        )
+    }
+
+    /** 客户端校验通过后 PATCH /api/v1/settings；成功用返回的完整对象回填。 */
+    fun saveQuietHours() {
+        val cur = _quietHours.value
+        val validationError = QuietHoursValidator.validate(cur.start, cur.end, cur.timezone)
+        if (validationError != null) {
+            _quietHours.value = cur.copy(saveError = validationError)
+            return
+        }
+        viewModelScope.launch {
+            _quietHours.value = cur.copy(saving = true, saveError = null)
+            try {
+                val patch = buildQuietHoursPatch(cur.enabled, cur.start, cur.end, cur.timezone)
+                val res = repo.saveQuietHours(patch)
+                val q = res.quietHours
+                _quietHours.value = QuietHoursUiState(
+                    enabled = q.enabled,
+                    start = q.start,
+                    end = q.end,
+                    timezone = q.timezone,
+                    saved = true
+                )
+            } catch (e: Exception) {
+                val msg = friendlyError(e)
+                _quietHours.value = _quietHours.value.copy(
+                    saving = false,
+                    saveError = msg.ifBlank { "保存失败" }
+                )
+            }
+        }
+    }
+
+    /** 清除「已保存」Toast 标记（UI 消费后调用）。 */
+    fun clearQuietHoursSaved() {
+        _quietHours.value = _quietHours.value.copy(saved = false)
+    }
+
     fun logout() {
         viewModelScope.launch {
             try {
@@ -371,6 +462,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _authExpired.value = false
             _hasMore.value = false
             _login.value = LoginUiState()
+            _quietHours.value = QuietHoursUiState()
         }
     }
 

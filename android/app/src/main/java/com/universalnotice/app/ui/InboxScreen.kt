@@ -438,7 +438,7 @@ private fun MessageCard(
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                val preview = PlainText.preview(PlainText.summary(msg.body, msg.format), 120)
+                val preview = PlainText.messageSummary(msg.body, msg.title, msg.format, 120)
                 Text(
                     text = preview.ifBlank { "（无正文）" },
                     style = MaterialTheme.typography.bodySmall,

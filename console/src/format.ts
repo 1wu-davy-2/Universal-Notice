@@ -1,4 +1,4 @@
-import type { MessageFormat, PriorityName } from './types';
+import type { Message, MessageFormat, PriorityName } from './types';
 
 export interface PriorityOption {
   value: number;
@@ -20,6 +20,8 @@ export const FORMAT_LABELS: Record<MessageFormat, string> = {
   markdown: 'Markdown',
   html: 'HTML',
   code: '代码',
+  image: '图片',
+  auto: '自动',
 };
 
 export function priorityLabel(priority: number): string {
@@ -161,10 +163,28 @@ function stripMarkdown(md: string): string {
  * - markdown：去掉常见标记符号（标题、列表、引用、链接、强调、表格、围栏代码）
  * - text / code：保留原文，仅折叠空白
  */
+/** 图片消息摘要：固定以「[图片]」开头，后附截断后的图片 URL / 主机名。 */
+function imageSummary(body: string): string {
+  const raw = collapseWhitespace(body);
+  if (raw === '') return '[图片]';
+  let host = raw;
+  try {
+    const u = new URL(raw);
+    host = u.host;
+  } catch {
+    // 非合法 URL：直接保留原始文本
+  }
+  const max = 90;
+  const url = raw.length > max ? `${raw.slice(0, max)}…` : raw;
+  return host !== raw ? `[图片] ${host} 图片` : `[图片] ${url}`;
+}
+
 export function previewText(body: string, format: MessageFormat): string {
   if (body === '') return '';
   let text: string;
   switch (format) {
+    case 'image':
+      return imageSummary(body);
     case 'html':
       text = stripHtml(body);
       break;
@@ -178,4 +198,34 @@ export function previewText(body: string, format: MessageFormat): string {
       break;
   }
   return collapseWhitespace(text);
+}
+
+/**
+ * 判断是否为待提醒（定时）消息：`notified_at` 为 null 且 `notify_at` 有值。
+ * 旧后端缺字段时 `notified_at === undefined` 按已到点处理，不误判为定时。
+ */
+export function isPending(message: Message): boolean {
+  return message.notified_at === null && typeof message.notify_at === 'string' && message.notify_at !== '';
+}
+
+/** 本地时区 HH:MM；非法时间返回空串。 */
+function formatLocalHM(d: Date): string {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/**
+ * 待提醒标记文案：同一天显示 `⏰ HH:MM 提醒`，跨天显示 `⏰ MM-DD HH:MM 提醒`。
+ * 入参为 UTC ISO8601 Z 字符串，转为本地时区。
+ */
+export function formatRemindLabel(notifyAt: string | undefined | null): string {
+  if (typeof notifyAt !== 'string' || notifyAt === '') return '';
+  const d = parseDate(notifyAt);
+  if (d === null) return '';
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return `⏰ ${formatLocalHM(d)} 提醒`;
+  return `⏰ ${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${formatLocalHM(d)} 提醒`;
 }

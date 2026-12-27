@@ -1,7 +1,14 @@
 # 万能通知 Android 客户端
 
 Kotlin + Jetpack Compose + 常驻 WebSocket 的前台服务，配套 `server/`（FastAPI）使用。
-接口与行为契约见仓库根 `docs/02-架构与接口契约.md`（§5）、`contracts/openapi.json`、`contracts/ws-protocol.md`。
+当前版本 **1.1.0**（`versionCode = 2`）。接口与行为契约见仓库根 `docs/02-架构与接口契约.md`（§5）、`contracts/openapi.json`、`contracts/ws-protocol.md`。
+
+## v1.1 增量
+
+- 消息模型新增 `notify_at` / `notified_at`（可空，容忍字段缺失或为 null）；Room 库版本 1 → 2，提供 `MIGRATION_1_2`（`messages` 表加两列，本地已读与既有数据保留）。
+- `format` 枚举扩为 `text | markdown | html | code | image | auto`：未知/空值安全回退 `text`；`auto` 视为已知值（服务端已解析为具体格式）。
+- **image 格式**：详情页用 WebView 渲染 `<img src="…" style="max-width:100%;height:auto;display:block">`（先转义 `&` `"` `<` `>`），仅 image 格式放开网络图片/网络加载；html 格式的 JS / 文件 / 网络限制保持不变。通知 BigText 与收件箱列表预览摘要为 `[图片] <title>`。
+- **免打扰时段**：设置页进入时 `GET /api/v1/settings` 回填；开关 + 开始/结束 HH:MM + 时区（IANA 名）；客户端先做 HH:MM 与空值校验，通过后 `PATCH /api/v1/settings`（仅提交 `quiet_hours` 子集），成功按返回的完整对象回填并 Toast「已保存」。安静时段内普通推送延后到结束时刻统一提醒，紧急（urgent）通知例外、立即送达。
 
 ## 环境要求
 
@@ -20,7 +27,8 @@ Kotlin + Jetpack Compose + 常驻 WebSocket 的前台服务，配套 `server/`�
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk      # 或在 android/local.properties 写 sdk.dir（该文件不入库）
 
-# 2) 单元测试（纯 JVM 测试：CodeExtractorTest / PlainTextTest / UrlsTest / NotifyIdsTest / ReconnectPolicyTest）
+# 2) 单元测试（纯 JVM 测试：CodeExtractorTest / PlainTextTest / MessageSummaryTest /
+#    ImageHtmlTest / QuietHoursTest / UrlsTest / NotifyIdsTest / ReconnectPolicyTest）
 gradle -p android testDebugUnitTest
 
 # 3) 打 debug APK
@@ -58,11 +66,12 @@ android/
 │       │   │   ├── data/      Models / ApiClient / AppSettings / AppDb / Repository
 │       │   │   ├── service/   ConnectionState / WsConnection / NoticeService
 │       │   │   ├── notify/    NotificationHelper / CodeExtractor
-│       │   │   ├── util/      PlainText / Urls / Time / NotifyIds / ReconnectPolicy
+│       │   │   ├── util/      PlainText / Urls / Time / NotifyIds / ReconnectPolicy / ImageHtml / QuietHours
 │       │   │   └── ui/        AppViewModel / UniversalNoticeApp / Theme / LoginScreen /
 │       │   │                  InboxScreen / DetailScreen / SettingsScreen / HyperOsGuideScreen
 │       │   └── res/           drawable(通知小图标/启动图标前景) · mipmap-anydpi-v26 · values
-│       └── test/java/com/universalnotice/app/   CodeExtractorTest / PlainTextTest / UrlsTest / NotifyIdsTest / ReconnectPolicyTest
+│       └── test/java/com/universalnotice/app/   CodeExtractor / PlainText / MessageSummary / ImageHtml /
+│                                               QuietHours / Urls / NotifyIds / ReconnectPolicy 测试
 ```
 
 ## 行为要点
@@ -72,5 +81,7 @@ android/
 - **通知**：消息通知 ID = `seq`；常驻连接通知使用保留的高位固定 ID（`NotifyIds.CONNECTION_NOTIFICATION_ID`），避免与自增 seq 冲突；渠道按优先级映射 `messages_low / messages_default / messages_high`；正文为纯文本摘要（Markdown 去标记 / HTML 去标签，≤1500 字）；action 最多 3 个。各 PendingIntent requestCode 按消息 seq 派生，避免 `FLAG_UPDATE_CURRENT` 互相覆盖 extras。
 - **复制动作**：通知按钮 → `PendingIntent.getActivity` → 透明 `CopyActivity`（读 `label/value` → 写剪贴板 → Toast「已复制：value」→ finish）。**不使用** BroadcastReceiver 在后台写剪贴板。
 - **HTML 正文**：WebView 关闭 JavaScript / DOM Storage / 文件访问 / 内容访问 / 网络图片与网络加载，仅 `loadDataWithBaseURL(null, wrapped, "text/html", "utf-8", null)`。
+- **image 正文**：WebView 同样关闭 JS / DOM Storage / 文件访问，但仅本条格式放开网络图片与网络加载（`blockNetworkImage=false` / `blockNetworkLoads=false`）；URL 先转义 `& " < >` 再拼进 `<img src=…>`，模板带 viewport 与深浅色背景；非 http/https URL 退回纯文本展示。
+- **免打扰时段**：设置页经 `GET/PATCH /api/v1/settings` 读写 `quiet_hours`（enabled / start / end / timezone）；客户端校验 HH:MM（`^([01]\d|2[0-3]):[0-5]\d$`）与时区非空，时区合法性最终由服务端校验。
 - **Markdown 正文**：Markwon 4.6.2（core + ext-tables + linkify），`AndroidView(TextView)`，链接由自定义 `LinkResolver` 用 `ACTION_VIEW` 打开（仅 http/https）。
 - **明文 HTTP**：`usesCleartextTraffic="true"` 以便局域网自建服务器；公网部署请使用 HTTPS（`https://` → `wss://`）。

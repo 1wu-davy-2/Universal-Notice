@@ -26,17 +26,21 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __all__ = ["UnotifyClient", "UnotifyError", "PRIORITY_NAMES", "main"]
 
 DEFAULT_TIMEOUT = 15  # 秒
 NOTIFY_PATH = "/api/v1/notify"
 PING_PATH = "/api/v1/notify/ping"
 PRIORITY_NAMES = ("min", "low", "default", "high", "urgent")
+REMIND_SECONDS_MIN = 1
+REMIND_SECONDS_MAX = 2592000
+HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class UnotifyError(Exception):
@@ -355,8 +359,8 @@ def build_parser():
     )
     p_send.add_argument(
         "--format",
-        choices=("text", "markdown", "html", "code"),
-        help="正文格式：text（默认）/ markdown / html（服务端白名单清洗）/ code（等宽代码块）",
+        choices=("text", "markdown", "html", "code", "image", "auto"),
+        help="正文格式：text|markdown|html|code|image|auto（image 的 body 为图片 URL；auto 由服务端解析）",
     )
     p_send.add_argument(
         "--priority",
@@ -380,6 +384,23 @@ def build_parser():
     p_send.add_argument("--click", metavar="URL", help="点击通知打开的链接（仅 http/https）")
     p_send.add_argument("--dedup-key", metavar="KEY", help="去重键（≤64 字符）：同来源未过期消息原地更新，而不是新增一条")
     p_send.add_argument("--ttl", type=_int_value, metavar="SECONDS", help="存活秒数（60-2592000），到期自动清理")
+    remind_group = p_send.add_mutually_exclusive_group()
+    remind_group.add_argument(
+        "--remind-at",
+        metavar="ISO8601",
+        help="定时提醒的绝对时间（UTC ISO8601，带 Z）；与 --remind-after-seconds / --remind-time 互斥",
+    )
+    remind_group.add_argument(
+        "--remind-after-seconds",
+        type=_int_value,
+        metavar="SECONDS",
+        help="相对当前时间 N 秒后提醒（1..2592000）；与 --remind-at / --remind-time 互斥",
+    )
+    remind_group.add_argument(
+        "--remind-time",
+        metavar="HH:MM",
+        help="每天固定时刻提醒（HH:MM，如 09:00）；与 --remind-at / --remind-after-seconds 互斥",
+    )
     p_send.add_argument("--json", action="store_true", help="把服务端响应原样以 JSON 打印到标准输出")
 
     # ---- ping
@@ -471,6 +492,27 @@ def _build_send_payload(args):
         payload["dedup_key"] = args.dedup_key
     if args.ttl is not None:
         payload["ttl_seconds"] = args.ttl
+
+    remind_present = [
+        ("remind_at", args.remind_at),
+        ("remind_after_seconds", args.remind_after_seconds),
+        ("remind_time", args.remind_time),
+    ]
+    remind_set = [(key, value) for key, value in remind_present if value is not None]
+    if len(remind_set) > 1:
+        raise ValueError("--remind-at / --remind-after-seconds / --remind-time 三者只能同时传一个")
+    if args.remind_after_seconds is not None:
+        if not (REMIND_SECONDS_MIN <= args.remind_after_seconds <= REMIND_SECONDS_MAX):
+            raise ValueError(
+                "--remind-after-seconds 必须在 %d..%d 之间" % (REMIND_SECONDS_MIN, REMIND_SECONDS_MAX)
+            )
+        payload["remind_after_seconds"] = args.remind_after_seconds
+    if args.remind_time is not None:
+        if not HHMM_RE.match(args.remind_time):
+            raise ValueError("--remind-time 格式应为 HH:MM（如 09:00）")
+        payload["remind_time"] = args.remind_time
+    if args.remind_at:
+        payload["remind_at"] = args.remind_at
     return payload
 
 
@@ -490,12 +532,14 @@ def _print_send_result(resp, as_json):
     if as_json:
         print(json.dumps(resp, ensure_ascii=False, indent=2))
         return
+    notify_at = resp.get("notify_at")
+    notify_part = " notify_at=%s" % notify_at if notify_at else ""
     if resp.get("updated"):
-        print("✓ 已推送（dedup_key 命中，已原地更新）  id=%s  seq=%s  updated_at=%s" % (
-            resp.get("id"), resp.get("seq"), resp.get("updated_at")))
+        print("✓ 已推送（dedup_key 命中，已原地更新）  id=%s  seq=%s  updated_at=%s%s" % (
+            resp.get("id"), resp.get("seq"), resp.get("updated_at"), notify_part))
     else:
-        print("✓ 已推送  id=%s  seq=%s  created_at=%s" % (
-            resp.get("id"), resp.get("seq"), resp.get("created_at")))
+        print("✓ 已推送  id=%s  seq=%s  created_at=%s%s" % (
+            resp.get("id"), resp.get("seq"), resp.get("created_at"), notify_part))
 
 
 def main(argv=None):

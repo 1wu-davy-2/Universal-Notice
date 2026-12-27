@@ -19,7 +19,7 @@ New-Item -ItemType Directory -Path $DataDir | Out-Null
 $env:UNOTIFY_DATA_DIR = $DataDir
 $env:UNOTIFY_ADMIN_USERNAME = "admin"
 $env:UNOTIFY_ADMIN_PASSWORD = $Password
-$env:UNOTIFY_RATE_LIMIT_PER_MIN = "300"
+$env:UNOTIFY_RATE_LIMIT_PER_MIN = "600"
 $outLog = Join-Path $DataDir "uvicorn.out.log"
 $errLog = Join-Path $DataDir "uvicorn.err.log"
 $proc = Start-Process -FilePath $VenvPy `

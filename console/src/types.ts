@@ -3,7 +3,7 @@
  * 所有时间字段均为 ISO-8601 UTC 字符串（带 Z）。
  */
 
-export type MessageFormat = 'text' | 'markdown' | 'html' | 'code';
+export type MessageFormat = 'text' | 'markdown' | 'html' | 'code' | 'image' | 'auto';
 
 export type PriorityName = 'min' | 'low' | 'default' | 'high' | 'urgent';
 
@@ -101,6 +101,10 @@ export interface Message {
   updated_at: string;
   expires_at: string | null;
   read_at: string | null;
+  /** 计划送达时间（UTC ISO8601 Z）；立即消息等于 created_at。旧后端缺字段时可能为 undefined。 */
+  notify_at?: string;
+  /** 实际送达时间（UTC ISO8601 Z）；null = 待提醒/定时；立即消息等于 created_at。旧后端缺字段时可能为 undefined。 */
+  notified_at?: string | null;
 }
 
 export interface MessageList {
@@ -109,7 +113,7 @@ export interface MessageList {
   latest_seq: number;
 }
 
-/** GET /api/v1/messages 查询参数（unread=1 表示仅未读） */
+/** GET /api/v1/messages 查询参数（unread=1 表示仅未读；include_scheduled=1 连待提醒消息一并返回） */
 export interface MessageQuery {
   limit?: number;
   before_seq?: number;
@@ -117,6 +121,25 @@ export interface MessageQuery {
   source_id?: number;
   unread?: 1;
   q?: string;
+  include_scheduled?: 1;
+}
+
+export interface QuietHours {
+  enabled: boolean;
+  start: string;
+  end: string;
+  timezone: string;
+}
+
+export interface SettingsResponse {
+  quiet_hours: QuietHours;
+}
+
+export interface QuietHoursPatchBody {
+  enabled?: boolean;
+  start?: string;
+  end?: string;
+  timezone?: string;
 }
 
 export interface ReadState {

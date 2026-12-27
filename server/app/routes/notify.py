@@ -19,6 +19,7 @@ from ..models import ActionModel, MessageFormat, NotifyRequest, NtfyJsonBody, no
 from ..ratelimit import SlidingWindowLimiter
 from ..security import hash_token
 from ..services import PushPayload, push_message
+from ..timeutils import HHMM_RE, parse_delay_seconds, parse_iso8601
 
 logger = logging.getLogger("unotify.notify")
 
@@ -68,6 +69,9 @@ def _payload_from_notify(model: NotifyRequest) -> PushPayload:
         click_url=model.click_url,
         dedup_key=model.dedup_key,
         ttl_seconds=model.ttl_seconds,
+        remind_at=model.remind_at,
+        remind_after_seconds=model.remind_after_seconds,
+        remind_time=model.remind_time,
     )
 
 
@@ -100,6 +104,7 @@ async def notify(request: Request) -> JSONResponse:
         "created_at": result.created_at,
         "updated_at": result.updated_at,
         "updated": result.updated,
+        "notify_at": result.notify_at,
     }
     return JSONResponse(body, status_code=200 if result.updated else 201)
 
@@ -202,6 +207,30 @@ def _payload_from_ntfy_headers(headers: Headers, body_text: str) -> PushPayload:
     )
 
 
+def _apply_ntfy_schedule(headers: Headers, payload: PushPayload) -> None:
+    """Map ntfy schedule headers onto the payload; invalid values are ignored (treated immediate).
+
+    Precedence: ``Delay`` -> ``X-Remind-At`` -> ``X-Remind-Time`` (mutually exclusive).
+    """
+    delay = parse_delay_seconds(_header_text(headers, "delay"))
+    if delay is not None:
+        payload.remind_after_seconds = delay
+        return
+
+    raw_at = _header_text(headers, "x-remind-at")
+    if raw_at:
+        try:
+            parse_iso8601(raw_at)
+            payload.remind_at = raw_at
+            return
+        except Exception:
+            pass
+
+    raw_time = _header_text(headers, "x-remind-time")
+    if raw_time and HHMM_RE.match(raw_time):
+        payload.remind_time = raw_time
+
+
 def _payload_from_ntfy_json(model: NtfyJsonBody) -> PushPayload:
     priority: int | None = None
     if model.priority is not None:
@@ -224,6 +253,7 @@ def _payload_from_ntfy_json(model: NtfyJsonBody) -> PushPayload:
 
 
 @router.post("/ntfy/{topic}")
+@router.put("/ntfy/{topic}")
 async def ntfy_publish(topic: str, request: Request) -> JSONResponse:
     token = None
     header = request.headers.get("authorization")
@@ -270,6 +300,8 @@ async def ntfy_publish(topic: str, request: Request) -> JSONResponse:
     else:
         body_text = raw_body.decode("utf-8", errors="replace")
         payload = _payload_from_ntfy_headers(request.headers, body_text)
+
+    _apply_ntfy_schedule(request.headers, payload)
 
     result = await push_message(_state(request).db, _state(request).ws_hub, _state(request).settings, source, payload)
     message = result.message

@@ -9,7 +9,7 @@ from typing import Any, Sequence
 
 import aiosqlite
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -27,6 +27,44 @@ def utc_after(seconds: float) -> str:
 def parse_ts(value: str) -> datetime:
     """Parse a contract timestamp string back into an aware datetime."""
     return datetime.strptime(value, TIME_FORMAT).replace(tzinfo=timezone.utc)
+
+
+async def _table_columns(conn: aiosqlite.Connection, table: str) -> set[str]:
+    cur = await conn.execute(f"PRAGMA table_info({table})")
+    try:
+        return {row[1] for row in await cur.fetchall()}
+    finally:
+        await cur.close()
+
+
+async def _migrate(conn: aiosqlite.Connection) -> None:
+    """Apply incremental migrations guarded by ``PRAGMA user_version``.
+
+    v1 -> v2: add ``messages.notify_at`` / ``messages.notified_at`` and backfill
+    existing rows so old messages still appear as delivered.
+    """
+    cur = await conn.execute("PRAGMA user_version")
+    try:
+        row = await cur.fetchone()
+        version = int(row[0]) if row is not None else 0
+    finally:
+        await cur.close()
+
+    if version >= SCHEMA_VERSION:
+        return
+
+    columns = await _table_columns(conn, "messages")
+    if "notify_at" not in columns:
+        await conn.execute("ALTER TABLE messages ADD COLUMN notify_at TEXT")
+    if "notified_at" not in columns:
+        await conn.execute("ALTER TABLE messages ADD COLUMN notified_at TEXT")
+    # Backfill: every pre-existing message is already delivered at its creation time.
+    await conn.execute("UPDATE messages SET notify_at = created_at WHERE notify_at IS NULL")
+    await conn.execute("UPDATE messages SET notified_at = created_at WHERE notified_at IS NULL")
+    await conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_messages_scheduled ON messages(notified_at, notify_at)"
+    )
+    await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 class Database:
@@ -63,7 +101,7 @@ class Database:
             await conn.execute("PRAGMA foreign_keys=ON")
             await conn.execute("PRAGMA busy_timeout=5000")
             await conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
-            await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            await _migrate(conn)
         except Exception:
             await conn.close()
             raise

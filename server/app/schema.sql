@@ -36,8 +36,8 @@ CREATE TABLE IF NOT EXISTS messages (
   id           TEXT NOT NULL UNIQUE,      -- ULID
   source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
   title        TEXT NOT NULL DEFAULT '',
-  body         TEXT NOT NULL DEFAULT '',  -- html 已清洗后存储
-  format       TEXT NOT NULL DEFAULT 'text' CHECK(format IN ('text','markdown','html','code')),
+  body         TEXT NOT NULL DEFAULT '',  -- html 已清洗后存储；image 为图片 URL
+  format       TEXT NOT NULL DEFAULT 'text' CHECK(format IN ('text','markdown','html','code','image')),
   priority     INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 1 AND 5),
   tags_json    TEXT NOT NULL DEFAULT '[]',
   actions_json TEXT NOT NULL DEFAULT '[]',
@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   expires_at   TEXT,
-  read_at      TEXT
+  read_at      TEXT,
+  notify_at    TEXT,                      -- 计划/实际到点时刻（UTC Z）；立即消息 = created_at
+  notified_at  TEXT                       -- NULL = 待提醒；到点广播后置为 now（UTC Z）
 );
 CREATE INDEX IF NOT EXISTS idx_messages_source ON messages(source_id, seq DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_dedup ON messages(source_id, dedup_key);
@@ -59,4 +61,14 @@ CREATE TABLE IF NOT EXISTS pairing_codes (
   expires_at TEXT NOT NULL,
   used_at    TEXT,
   attempts   INTEGER NOT NULL DEFAULT 0
+);
+
+-- 用户级设置（v1.1 新增；当前为个人单用户部署，所有来源共享管理员设置行）。
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  quiet_enabled INTEGER NOT NULL DEFAULT 0,
+  quiet_start   TEXT NOT NULL DEFAULT '23:00',
+  quiet_end     TEXT NOT NULL DEFAULT '09:30',
+  timezone      TEXT NOT NULL DEFAULT 'Asia/Shanghai',
+  updated_at    TEXT NOT NULL
 );

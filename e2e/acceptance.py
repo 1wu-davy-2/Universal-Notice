@@ -480,6 +480,186 @@ def main() -> int:
     st2, j2, _ = http("GET", "/api/v1/auth/me", token=token2)
     check("logout -> 204，旧 Token 再访问 -> 401", st == 204 and st2 == 401, f"{st} {st2}")
 
+    # ---------- 9. v1.1：格式扩展 / 定时提醒 / 免打扰 ----------
+    section("9. v1.1 新特性（image/auto 格式、定时提醒、免打扰时段、ntfy 定时）")
+    from datetime import datetime, timedelta, timezone
+    from urllib.parse import quote as _quote
+    from zoneinfo import ZoneInfo
+
+    def _parse_utc(text: str) -> datetime:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+    try:
+        # 9.1 format=image
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "图片通知", "body": "https://example.com/a.png", "format": "image"}, token=src_tok)
+        img_id = j.get("id") if isinstance(j, dict) else None
+        check("format=image 合法 http(s) URL -> 201 且返回 notify_at", st == 201 and isinstance(j.get("notify_at"), str), f"{st} {j}")
+        st2, msg, _ = http("GET", f"/api/v1/messages/{img_id}", token=token)
+        check("image 消息落库 format=image + notified_at 非空", st2 == 200 and msg.get("format") == "image" and msg.get("notified_at"), f"{st2} {str(msg)[:160]}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "图片通知", "body": "ftp://example.com/a.png", "format": "image"}, token=src_tok)
+        check("format=image 非 http(s) -> 422 validation_error", st == 422 and err_code(j) == "validation_error", f"{st} {j}")
+        long_url = "https://example.com/" + "a" * 2100
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "图片通知", "body": long_url, "format": "image"}, token=src_tok)
+        check("format=image URL 超 2048 -> 422", st == 422, f"{st}")
+
+        # 9.2 format=auto
+        st, j, _ = http("POST", "/api/v1/notify", {
+            "title": f"auto-html-{suffix}",
+            "body": '<p onclick="x()">hi <b>there</b></p><script>alert(1)</script>',
+            "format": "auto",
+        }, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        body = msg.get("body", "") if isinstance(msg, dict) else ""
+        check("format=auto：HTML 片段 -> html 且已清洗", st == 201 and msg.get("format") == "html" and "<b>there</b>" in body and "script" not in body.lower() and "onclick" not in body.lower(), f"{st} {body[:120]}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"auto-md-{suffix}", "body": "# 标题\n\n- a\n- b\n\n**bold**", "format": "auto"}, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        check("format=auto：Markdown 特征 -> markdown", st == 201 and msg.get("format") == "markdown", f"{st} {msg.get('format') if isinstance(msg, dict) else msg}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"auto-text-{suffix}", "body": "plain text body", "format": "auto"}, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        check("format=auto：纯文本 -> text", st == 201 and msg.get("format") == "text", f"{st} {msg.get('format') if isinstance(msg, dict) else msg}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"auto-plain-{suffix}", "body": "just words", "format": "auto"}, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        check("format=auto 储值不再出现 auto", msg.get("format") in ("text", "markdown", "html"), str(msg.get("format")))
+
+        # 9.3 settings / quiet hours API
+        st, j, _ = http("GET", "/api/v1/settings", token=token)
+        qh = j.get("quiet_hours") if isinstance(j, dict) else None
+        check("GET /settings 默认 quiet_hours（23:00-09:30 / Asia/Shanghai / 关闭）",
+              st == 200 and isinstance(qh, dict) and qh.get("enabled") is False and qh.get("start") == "23:00"
+              and qh.get("end") == "09:30" and qh.get("timezone") == "Asia/Shanghai", f"{st} {j}")
+        st, j, _ = http("PATCH", "/api/v1/settings", {"quiet_hours": {"start": "25:00"}}, token=token)
+        check("PATCH settings 非法 HH:MM -> 422", st == 422 and err_code(j) == "validation_error", f"{st} {j}")
+        st, j, _ = http("PATCH", "/api/v1/settings", {"quiet_hours": {"timezone": "Mars/Olympus"}}, token=token)
+        check("PATCH settings 非法时区 -> 422", st == 422, f"{st} {j}")
+        st, j, _ = http("GET", "/api/v1/settings")
+        check("GET /settings 无 Token -> 401", st == 401, f"{st}")
+
+        # 9.4 免打扰时段：把当前 Asia/Shanghai 时间包进 [now-30m, now+1h) 窗口
+        tz_sh = ZoneInfo("Asia/Shanghai")
+        now_sh = datetime.now(tz_sh)
+        q_start = (now_sh - timedelta(minutes=30)).strftime("%H:%M")
+        q_end = (now_sh + timedelta(minutes=59)).strftime("%H:%M")
+        st, j, _ = http("PATCH", "/api/v1/settings", {"quiet_hours": {"enabled": True, "start": q_start, "end": q_end, "timezone": "Asia/Shanghai"}}, token=token)
+        check("PATCH settings 开启 quiet_hours -> 返回生效值", st == 200 and j.get("quiet_hours", {}).get("enabled") is True and j["quiet_hours"].get("start") == q_start, f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"quiet-{suffix}", "body": "普通消息", "priority": 3}, token=src_tok)
+        qid, qnotify = (j.get("id") if isinstance(j, dict) else None), (j.get("notify_at") if isinstance(j, dict) else None)
+        quiet_ok = False
+        try:
+            quiet_ok = _parse_utc(qnotify) > datetime.now(timezone.utc) + timedelta(minutes=10)
+        except Exception:
+            quiet_ok = False
+        check("免打扰时段内普通消息 -> 延后到免打扰结束（notify_at 在未来）", st == 201 and quiet_ok, f"{st} notify_at={qnotify} now={datetime.now(timezone.utc).isoformat()}")
+        st, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('quiet-' + suffix)}", token=token)
+        check("被延后的定时消息默认列表不可见", st == 200 and all(x.get("id") != qid for x in lst.get("items", [])), f"{st} n={len(lst.get('items', [])) if isinstance(lst, dict) else 0}")
+        st, lst, _ = http("GET", f"/api/v1/messages?limit=100&include_scheduled=1&q={_quote('quiet-' + suffix)}", token=token)
+        found = [x for x in lst.get("items", []) if x.get("id") == qid] if isinstance(lst, dict) else []
+        check("include_scheduled=1 可看到待提醒消息（notified_at=null）", st == 200 and len(found) == 1 and found[0].get("notified_at") is None, f"{st} {found[:1]}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"urgent-quiet-{suffix}", "body": "urgent", "priority": 5}, token=src_tok)
+        urgent_id = j.get("id") if isinstance(j, dict) else None
+        st2, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('urgent-quiet-' + suffix)}", token=token)
+        check("priority=5 豁免免打扰：立即进入默认列表", st == 201 and st2 == 200 and any(x.get("id") == urgent_id for x in lst.get("items", [])), f"{st} {st2}")
+        # 显式提醒不受免打扰改写：remind_time 指向未来一分钟仍按指定时刻
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"quiet-explicit-{suffix}", "body": "指定时间", "remind_after_seconds": 3}, token=src_tok)
+        ex_id = j.get("id") if isinstance(j, dict) else None
+        ex_ok = False
+        try:
+            ex_ok = _parse_utc(j["notify_at"]) < datetime.now(timezone.utc) + timedelta(minutes=5)
+        except Exception:
+            ex_ok = False
+        check("显式 remind_after_seconds 不被免打扰改写（尊重调用方时间）", st == 201 and ex_ok, f"{st} {j.get('notify_at') if isinstance(j, dict) else j}")
+        http("PATCH", "/api/v1/settings", {"quiet_hours": {"enabled": False}}, token=token)
+        st, j, _ = http("GET", "/api/v1/settings", token=token)
+        check("关闭 quiet_hours 后恢复 enabled=false", st == 200 and j.get("quiet_hours", {}).get("enabled") is False, f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"quiet-off-{suffix}", "body": "普通消息"}, token=src_tok)
+        off_id = j.get("id") if isinstance(j, dict) else None
+        st2, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('quiet-off-' + suffix)}", token=token)
+        check("关闭免打扰后普通消息立即送达", st == 201 and st2 == 200 and any(x.get("id") == off_id for x in lst.get("items", [])), f"{st} {st2}")
+
+        # 9.5 定时提醒：remind_after_seconds + scheduler + WS 广播 + latest_seq
+        ws = ws_connect(token, 0)
+        hello = json.loads(ws.recv(timeout=5))
+        while True:
+            f = json.loads(ws.recv(timeout=8))
+            if f.get("type") == "sync_complete":
+                break
+        latest_before = hello.get("latest_seq", 0)
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"remind-{suffix}", "body": "after 2s", "remind_after_seconds": 2}, token=src_tok)
+        rid, rseq = (j.get("id"), j.get("seq")) if isinstance(j, dict) else (None, None)
+        check("remind_after_seconds=2 -> 201 且 notify_at 在未来", st == 201 and bool(j.get("notify_at")), f"{st} {j}")
+        st, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('remind-' + suffix)}", token=token)
+        check("定时消息到点前默认列表不可见", st == 200 and all(x.get("id") != rid for x in lst.get("items", [])), f"{st}")
+        st, lst, _ = http("GET", "/api/v1/messages?limit=1", token=token)
+        check("latest_seq 不计入未到点消息", st == 200 and isinstance(rseq, int) and lst.get("latest_seq", 0) < rseq, f"latest={lst.get('latest_seq')} rst={rseq}")
+        fr, err = ws_recv_until(ws, lambda x: x.get("type") == "message" and x.get("data", {}).get("id") == rid, timeout=8)
+        check("到点后调度器自动广播 message 帧（notified_at 非空）",
+              fr is not None and fr["data"].get("notified_at") is not None and fr["data"].get("seq") == rseq,
+              err or f"notified_at={fr['data'].get('notified_at') if fr else None}")
+        ws.close()
+        st, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('remind-' + suffix)}", token=token)
+        found = [x for x in lst.get("items", []) if x.get("id") == rid]
+        check("到点后默认列表可见且 notified_at 非空", st == 200 and len(found) == 1 and found[0].get("notified_at"), f"{st} {found[:1]}")
+        st, lst, _ = http("GET", "/api/v1/messages?limit=1", token=token)
+        check("到点后 latest_seq >= 该消息 seq", st == 200 and lst.get("latest_seq", 0) >= rseq, f"latest={lst.get('latest_seq')} rst={rseq}")
+
+        # 9.6 remind_at / remind_time / 互斥 / 非法
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"past-{suffix}", "body": "x", "remind_at": "2020-01-01T00:00:00Z"}, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        check("remind_at 过去时间 -> 立即送达（notified_at=created_at）", st == 201 and st2 == 200 and msg.get("notified_at") == msg.get("created_at"), f"{st} {msg.get('notified_at') if isinstance(msg, dict) else msg}")
+        future_iso = (datetime.now(timezone.utc) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"future-{suffix}", "body": "x", "remind_at": future_iso}, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        check("remind_at 未来时间 -> pending（notified_at=null）", st == 201 and st2 == 200 and msg.get("notified_at") is None and msg.get("notify_at") == future_iso, f"{st} {msg.get('notify_at') if isinstance(msg, dict) else msg}")
+        next_hhmm = (datetime.now(tz_sh) + timedelta(minutes=2)).strftime("%H:%M")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"at-hhmm-{suffix}", "body": "x", "remind_time": next_hhmm}, token=src_tok)
+        st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+        check("remind_time HH:MM -> 用户时区下一个该时刻（pending）", st == 201 and st2 == 200 and msg.get("notified_at") is None and 0 < (_parse_utc(msg["notify_at"]) - datetime.now(timezone.utc)).total_seconds() <= 26 * 3600, f"{st} {msg.get('notify_at') if isinstance(msg, dict) else msg}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "remind_at": "not-a-date"}, token=src_tok)
+        check("remind_at 非法格式 -> 422 validation_error", st == 422 and err_code(j) == "validation_error", f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "remind_at": "2099-01-01T00:00:00Z", "remind_after_seconds": 60}, token=src_tok)
+        check("remind 字段互斥 -> 422 validation_error", st == 422 and err_code(j) == "validation_error", f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "remind_after_seconds": 0}, token=src_tok)
+        check("remind_after_seconds=0 越界 -> 422", st == 422, f"{st}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "remind_time": "9:5"}, token=src_tok)
+        check("remind_time 非 HH:MM -> 422", st == 422, f"{st}")
+
+        # 9.7 dedup + remind：原地更新重算时间，id/seq 不变
+        dk = f"dedup-remind-{suffix}"
+        st, j1, _ = http("POST", "/api/v1/notify", {"title": "dedup-remind", "body": "v1", "dedup_key": dk, "remind_after_seconds": 600}, token=src_tok)
+        st2, j2, _ = http("POST", "/api/v1/notify", {"title": "dedup-remind-2", "body": "v2", "dedup_key": dk, "remind_after_seconds": 3600}, token=src_tok)
+        ok_dedup = st == 201 and st2 == 200 and j2.get("updated") is True and j2.get("id") == j1.get("id") and j2.get("seq") == j1.get("seq")
+        shifted = False
+        try:
+            shifted = _parse_utc(j2["notify_at"]) > _parse_utc(j1["notify_at"]) + timedelta(minutes=10)
+        except Exception:
+            shifted = False
+        st3, msg, _ = http("GET", f"/api/v1/messages/{j1.get('id')}", token=token)
+        check("dedup+remind：id/seq 不变、notify_at 重算、仍为 pending", ok_dedup and shifted and st3 == 200 and msg.get("notified_at") is None, f"{st} {st2} {j2}")
+        # dedup 不带 remind：保留原计划
+        st4, j4, _ = http("POST", "/api/v1/notify", {"title": "dedup-remind-3", "body": "v3", "dedup_key": dk}, token=src_tok)
+        st5, msg, _ = http("GET", f"/api/v1/messages/{j1.get('id')}", token=token)
+        check("dedup 不带 remind：保留 pending 计划不被提前", st4 == 200 and msg.get("notified_at") is None and msg.get("notify_at") == j2.get("notify_at"), f"{st4} {msg.get('notify_at')}")
+
+        # 9.8 ntfy 兼容：PUT + Delay + X-Remind-At
+        st, j = raw_http("PUT", f"/api/v1/ntfy/{slug}", {"Authorization": f"Bearer {src_tok}", "Title": "ntfy-put", "Delay": "2s"}, b"put body")
+        check("ntfy PUT + Delay:2s -> 200 event=message", st == 200 and isinstance(j, dict) and j.get("event") == "message", f"{st} {j}")
+        st2, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('ntfy-put')}", token=token)
+        check("ntfy Delay 消息到点前不可见", st2 == 200 and all(x.get("title") != "ntfy-put" for x in lst.get("items", [])), f"{st2}")
+        time.sleep(3.4)
+        st3, lst, _ = http("GET", f"/api/v1/messages?limit=5&q={_quote('ntfy-put')}", token=token)
+        top = (lst.get("items") or [{}])[0] if isinstance(lst, dict) else {}
+        check("ntfy Delay 到点后出现在列表", st3 == 200 and top.get("title") == "ntfy-put" and top.get("body") == "put body", f"{st3} {top.get('title')}")
+        ntfy_future = (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        st, j = raw_http("POST", f"/api/v1/ntfy/{slug}", {"Authorization": f"Bearer {src_tok}", "Title": "ntfy-remind", "X-Remind-At": ntfy_future}, b"remind body")
+        st2, lst, _ = http("GET", f"/api/v1/messages?limit=100&q={_quote('ntfy-remind')}", token=token)
+        st3, lst3, _ = http("GET", f"/api/v1/messages?limit=100&include_scheduled=1&q={_quote('ntfy-remind')}", token=token)
+        sched = [x for x in lst3.get("items", []) if x.get("title") == "ntfy-remind"] if isinstance(lst3, dict) else []
+        check("ntfy X-Remind-At 头 -> pending（默认列表不可见，include_scheduled 可见）",
+              st == 200 and isinstance(j, dict) and j.get("event") == "message" and st2 == 200 and all(x.get("title") != "ntfy-remind" for x in lst.get("items", []))
+              and len(sched) == 1 and sched[0].get("notified_at") is None and sched[0].get("notify_at") == ntfy_future,
+              f"{st} {j} sched={sched[:1]}")
+    except Exception as e:  # noqa: BLE001
+        check("v1.1 段落异常", False, repr(e))
+
     # ---------- 汇总 ----------
     passed = sum(1 for ok, _, _ in RESULTS if ok)
     failed = [r for r in RESULTS if not r[0]]

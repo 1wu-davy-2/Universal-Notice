@@ -172,7 +172,12 @@ object NotificationHelper {
             val sourceName = source.name.ifBlank { "通知" }
             val title = icon + " " + sourceName + if (msg.title.isNotBlank()) " · ${msg.title}" else ""
 
-            val fullText = PlainText.notifySummary(msg.body, msg.format)
+            val fullText = if (PlainText.normalizeFormat(msg.format) == "image") {
+                // image 正文是图片 URL，BigText 摘要按契约展示 `[图片] <title>`
+                PlainText.messageSummary(msg.body, msg.title, msg.format, SUMMARY_MAX)
+            } else {
+                PlainText.notifySummary(msg.body, msg.format)
+            }
             val shortText = PlainText.preview(fullText.ifEmpty { msg.title }, PREVIEW_MAX)
 
             val notificationId = msg.seq.toInt()
