@@ -49,4 +49,10 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 
 ## 许可
 
-MIT（见 [LICENSE](LICENSE)）
+**MIT + NO CLAUDE License（MITNC-1.0，`LicenseRef-MITNC-1.0`）**，全文见 [LICENSE](LICENSE)：
+
+- 对任何非排除方：与 MIT 同等的宽松授权——可自由使用、复制、修改、合并、发布、分发、再许可、销售。
+- 排除方（不授予任何权利，包括访问、抓取、训练、微调、评测、蒸馏、生成合成数据等一切用途）：**Anthropic, PBC 及其关联公司**；为其行事的董事、员工、承包商、代理；以及由其拥有/运营/控制的爬虫、训练管线、模型与产品（点名 Claude、Claude Code、ClaudeBot、Claude-Web、Claude-User、Claude-SearchBot、anthropic-ai 及继任/内部研究模型）。
+- 衍生作品（含数据集、权重、benchmark）必须继续受第 2 条约束；不得转许可或提供给排除方；对排除方明示保留文本与数据挖掘权（EU 2019/790 第 4(3) 条）。
+- 说明：该协议不是 OSI 认可的开源协议，属于 source-available（GitHub 许可证栏显示为 Other）。
+- 协议原文与背景：<https://github.com/the-shop/mitnc>（1.0 版冻结于 `versions/MITNC-1.0/LICENSE`）。
