@@ -40,3 +40,5 @@ android/captures/
 .DS_Store
 Thumbs.db
 *.iml
+# --- IDE (OpenIdea) ---
+.openidea/
