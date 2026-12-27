@@ -1,0 +1,453 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Universal Notice API",
+    "version": "1.0.0",
+    "description": "万能通知 Universal Notice v1 REST 契约。详细行为、校验规则与示例见 docs/02-架构与接口契约.md。WebSocket 见 contracts/ws-protocol.md。"
+  },
+  "servers": [
+    {"url": "/", "description": "同源（生产经 Caddy HTTPS 反代；本地 http://127.0.0.1:8080）"}
+  ],
+  "security": [{"bearerAuth": []}],
+  "tags": [
+    {"name": "system"},
+    {"name": "auth"},
+    {"name": "sources"},
+    {"name": "notify"},
+    {"name": "messages"}
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": ["system"],
+        "summary": "健康检查",
+        "security": [],
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Health"}}}}
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "用户名密码登录，返回会话 Token",
+        "security": [],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/LoginRequest"}}}},
+        "responses": {
+          "200": {"description": "登录成功", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenResponse"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/auth/pair": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "用 6 位配对码换取会话 Token",
+        "security": [],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PairRequest"}}}},
+        "responses": {
+          "200": {"description": "配对成功", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TokenResponse"}}}},
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "410": {"description": "pairing_expired", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "吊销当前会话",
+        "responses": {"204": {"description": "已退出"}, "401": {"$ref": "#/components/responses/Unauthorized"}}
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": ["auth"],
+        "summary": "当前用户与服务器信息",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Me"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "修改密码（吊销其它会话）",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PasswordChangeRequest"}}}},
+        "responses": {
+          "204": {"description": "已修改"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/api/v1/auth/pairing-code": {
+      "post": {
+        "tags": ["auth"],
+        "summary": "生成 6 位一次性配对码（5 分钟有效）",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PairingCode"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/api/v1/sources": {
+      "get": {
+        "tags": ["sources"],
+        "summary": "来源列表",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SourceList"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      },
+      "post": {
+        "tags": ["sources"],
+        "summary": "创建来源（明文 Token 仅返回一次）",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SourceCreateRequest"}}}},
+        "responses": {
+          "201": {"description": "已创建", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SourceWithToken"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "409": {"description": "slug 冲突", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/api/v1/sources/{id}": {
+      "parameters": [{"$ref": "#/components/parameters/SourceId"}],
+      "get": {
+        "tags": ["sources"],
+        "summary": "来源详情",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Source"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "patch": {
+        "tags": ["sources"],
+        "summary": "修改来源",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SourceUpdateRequest"}}}},
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Source"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      },
+      "delete": {
+        "tags": ["sources"],
+        "summary": "删除来源（级联删除其消息）",
+        "responses": {
+          "204": {"description": "已删除"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/sources/{id}/rotate-token": {
+      "parameters": [{"$ref": "#/components/parameters/SourceId"}],
+      "post": {
+        "tags": ["sources"],
+        "summary": "轮换来源 Token（旧 Token 立即失效）",
+        "responses": {
+          "200": {"description": "新 Token（仅此一次）", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RotateTokenResponse"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/notify": {
+      "post": {
+        "tags": ["notify"],
+        "summary": "推送一条通知（来源 Token）",
+        "security": [{"sourceToken": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NotifyRequest"}}}},
+        "responses": {
+          "200": {"description": "dedup_key 命中，已原地更新", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NotifyResponse"}}}},
+          "201": {"description": "已创建", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NotifyResponse"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "来源已停用", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "413": {"$ref": "#/components/responses/PayloadTooLarge"},
+          "422": {"$ref": "#/components/responses/ValidationError"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/notify/ping": {
+      "get": {
+        "tags": ["notify"],
+        "summary": "来源 Token 自检",
+        "security": [{"sourceToken": []}],
+        "responses": {
+          "200": {"description": "Token 有效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SourcePing"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "来源已停用", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/ntfy/{topic}": {
+      "parameters": [{"$ref": "#/components/parameters/Topic"}],
+      "post": {
+        "tags": ["notify"],
+        "summary": "ntfy 兼容发布接口（topic = 来源 slug）",
+        "description": "支持 ntfy 的 Header 风格（Title/Priority/Tags/Markdown/Click/Actions）与 JSON 发布体（application/json）。响应为 ntfy 风格 JSON。",
+        "security": [{"sourceToken": []}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {"schema": {"type": "string"}},
+            "application/json": {"schema": {"$ref": "#/components/schemas/NtfyJsonBody"}}
+          }
+        },
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NtfyResponse"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"description": "来源已停用", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "topic 不存在", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"$ref": "#/components/responses/ValidationError"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/messages": {
+      "get": {
+        "tags": ["messages"],
+        "summary": "消息列表（分页/筛选/搜索/补拉）",
+        "parameters": [
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}},
+          {"name": "before_seq", "in": "query", "schema": {"type": "integer"}},
+          {"name": "after_seq", "in": "query", "schema": {"type": "integer"}},
+          {"name": "source_id", "in": "query", "schema": {"type": "integer"}},
+          {"name": "unread", "in": "query", "schema": {"type": "integer", "enum": [0, 1]}},
+          {"name": "q", "in": "query", "schema": {"type": "string", "maxLength": 64}}
+        ],
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MessageList"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/api/v1/messages/read-all": {
+      "post": {
+        "tags": ["messages"],
+        "summary": "全部标为已读（可按来源）",
+        "requestBody": {"required": false, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReadAllRequest"}}}},
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReadAllResponse"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      }
+    },
+    "/api/v1/messages/{id}": {
+      "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+      "get": {
+        "tags": ["messages"],
+        "summary": "消息详情",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Message"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      },
+      "delete": {
+        "tags": ["messages"],
+        "summary": "删除消息（广播 message_delete）",
+        "responses": {
+          "204": {"description": "已删除"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/messages/{id}/read": {
+      "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+      "post": {
+        "tags": ["messages"],
+        "summary": "标为已读（幂等）",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReadState"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/messages/{id}/unread": {
+      "parameters": [{"$ref": "#/components/parameters/MessageId"}],
+      "post": {
+        "tags": ["messages"],
+        "summary": "标为未读",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReadState"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {"type": "http", "scheme": "bearer", "description": "会话 Token（un_ 前缀）"},
+      "sourceToken": {"type": "http", "scheme": "bearer", "description": "来源 Token（uns_ 前缀）；同时接受 X-Source-Token 头"}
+    },
+    "parameters": {
+      "SourceId": {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+      "MessageId": {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "Topic": {"name": "topic", "in": "path", "required": true, "schema": {"type": "string"}, "description": "来源 slug"}
+    },
+    "responses": {
+      "Unauthorized": {"description": "unauthorized", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "NotFound": {"description": "not_found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "BadRequest": {"description": "bad_request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "ValidationError": {"description": "validation_error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "PayloadTooLarge": {"description": "payload_too_large", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "RateLimited": {"description": "rate_limited（带 Retry-After 头）", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": {"type": "string"},
+              "message": {"type": "string"},
+              "details": {"type": "object"}
+            }
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": ["status", "version", "time"],
+        "properties": {"status": {"type": "string", "const": "ok"}, "version": {"type": "string"}, "time": {"type": "string", "format": "date-time"}}
+      },
+      "User": {"type": "object", "required": ["id", "username"], "properties": {"id": {"type": "integer"}, "username": {"type": "string"}}},
+      "LoginRequest": {"type": "object", "required": ["username", "password"], "properties": {"username": {"type": "string"}, "password": {"type": "string"}}},
+      "TokenResponse": {"type": "object", "required": ["token", "user"], "properties": {"token": {"type": "string", "pattern": "^un_"}, "user": {"$ref": "#/components/schemas/User"}}},
+      "PairRequest": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string", "pattern": "^[0-9]{6}$"}, "device_name": {"type": "string", "maxLength": 64}}},
+      "PairingCode": {"type": "object", "required": ["code", "expires_at"], "properties": {"code": {"type": "string", "pattern": "^[0-9]{6}$"}, "expires_at": {"type": "string", "format": "date-time"}}},
+      "Me": {"type": "object", "required": ["id", "username", "server_version", "ws_path"], "properties": {"id": {"type": "integer"}, "username": {"type": "string"}, "server_version": {"type": "string"}, "ws_path": {"type": "string", "const": "/api/v1/ws"}}},
+      "PasswordChangeRequest": {"type": "object", "required": ["old_password", "new_password"], "properties": {"old_password": {"type": "string"}, "new_password": {"type": "string", "minLength": 8}}},
+      "Source": {
+        "type": "object",
+        "required": ["id", "slug", "name", "icon", "color", "default_priority", "enabled", "token_prefix", "created_at"],
+        "properties": {
+          "id": {"type": "integer"}, "slug": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"},
+          "color": {"type": "string"}, "default_priority": {"type": "integer", "minimum": 1, "maximum": 5},
+          "enabled": {"type": "boolean"}, "token_prefix": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "SourceList": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Source"}}}},
+      "SourceCreateRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 40},
+          "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+          "icon": {"type": "string", "maxLength": 8, "default": "🔔"},
+          "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+          "default_priority": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "string", "enum": ["min", "low", "default", "high", "urgent"]}], "default": 3}
+        }
+      },
+      "SourceUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 40},
+          "icon": {"type": "string", "maxLength": 8},
+          "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+          "default_priority": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "string", "enum": ["min", "low", "default", "high", "urgent"]}]},
+          "enabled": {"type": "boolean"}
+        }
+      },
+      "SourceWithToken": {
+        "type": "object",
+        "required": ["source", "token"],
+        "properties": {"source": {"$ref": "#/components/schemas/Source"}, "token": {"type": "string", "pattern": "^uns_"}}
+      },
+      "RotateTokenResponse": {"type": "object", "required": ["token", "token_prefix"], "properties": {"token": {"type": "string", "pattern": "^uns_"}, "token_prefix": {"type": "string"}}},
+      "SourcePing": {"type": "object", "required": ["ok", "source"], "properties": {"ok": {"type": "boolean", "const": true}, "source": {"$ref": "#/components/schemas/Source"}}},
+      "Action": {
+        "type": "object",
+        "required": ["type", "label", "value"],
+        "properties": {
+          "type": {"type": "string", "enum": ["copy", "open"]},
+          "label": {"type": "string", "maxLength": 20},
+          "value": {"type": "string", "maxLength": 1024}
+        }
+      },
+      "NotifyRequest": {
+        "type": "object",
+        "properties": {
+          "title": {"type": "string", "maxLength": 120},
+          "body": {"type": "string", "description": "UTF-8 ≤ 65536 字节；title 与 body 至少一个非空"},
+          "format": {"type": "string", "enum": ["text", "markdown", "html", "code"], "default": "text"},
+          "priority": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "string", "enum": ["min", "low", "default", "high", "urgent"]}]},
+          "tags": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 24}},
+          "code": {"type": "string", "maxLength": 256},
+          "actions": {"type": "array", "maxItems": 3, "items": {"$ref": "#/components/schemas/Action"}},
+          "click_url": {"type": "string", "format": "uri", "maxLength": 2048},
+          "dedup_key": {"type": "string", "maxLength": 64},
+          "ttl_seconds": {"type": "integer", "minimum": 60, "maximum": 2592000}
+        }
+      },
+      "NotifyResponse": {
+        "type": "object",
+        "required": ["id", "seq", "created_at", "updated_at", "updated"],
+        "properties": {
+          "id": {"type": "string"}, "seq": {"type": "integer"},
+          "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"},
+          "updated": {"type": "boolean"}
+        }
+      },
+      "NtfyJsonBody": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "title": {"type": "string"}, "message": {"type": "string"},
+          "priority": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
+          "tags": {"type": "array", "items": {"type": "string"}},
+          "click": {"type": "string"}, "markdown": {"type": "boolean"}
+        }
+      },
+      "NtfyResponse": {
+        "type": "object",
+        "required": ["id", "time", "event", "topic", "message"],
+        "properties": {
+          "id": {"type": "string"}, "time": {"type": "integer"}, "event": {"type": "string", "const": "message"},
+          "topic": {"type": "string"}, "title": {"type": "string"}, "message": {"type": "string"},
+          "priority": {"type": "integer"}, "tags": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "MessageSource": {
+        "type": "object",
+        "required": ["id", "slug", "name", "icon", "color"],
+        "properties": {"id": {"type": "integer"}, "slug": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}, "color": {"type": "string"}}
+      },
+      "Message": {
+        "type": "object",
+        "required": ["id", "seq", "source", "title", "body", "format", "priority", "tags", "actions", "created_at", "updated_at"],
+        "properties": {
+          "id": {"type": "string"}, "seq": {"type": "integer"}, "source": {"$ref": "#/components/schemas/MessageSource"},
+          "title": {"type": "string"}, "body": {"type": "string"}, "format": {"type": "string", "enum": ["text", "markdown", "html", "code"]},
+          "priority": {"type": "integer", "minimum": 1, "maximum": 5},
+          "tags": {"type": "array", "items": {"type": "string"}},
+          "actions": {"type": "array", "items": {"$ref": "#/components/schemas/Action"}},
+          "click_url": {"type": ["string", "null"]}, "code": {"type": ["string", "null"]},
+          "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"},
+          "expires_at": {"type": ["string", "null"]}, "read_at": {"type": ["string", "null"]}
+        }
+      },
+      "MessageList": {
+        "type": "object",
+        "required": ["items", "has_more", "latest_seq"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Message"}}, "has_more": {"type": "boolean"}, "latest_seq": {"type": "integer"}}
+      },
+      "ReadState": {"type": "object", "required": ["id", "read_at"], "properties": {"id": {"type": "string"}, "read_at": {"type": ["string", "null"]}}},
+      "ReadAllRequest": {"type": "object", "properties": {"source_id": {"type": "integer"}}},
+      "ReadAllResponse": {"type": "object", "required": ["updated"], "properties": {"updated": {"type": "integer"}}}
+    }
+  }
+}

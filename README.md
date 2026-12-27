@@ -1,0 +1,52 @@
+# 万能通知 · Universal Notice
+
+自托管的「万能通知」：把你所有 Web 服务（邮箱验证码、Bot 生成的 API Key、AI 日报/周报、监控告警……）的通知，统一推送到一台小米手机（澎湃 OS）的原生 App 上；支持 **纯文本 / Markdown / HTML / 代码块** 推送，通知栏可 **一键复制验证码或 Key**。
+
+> 当前阶段：**调研 + 架构冻结 + WorkBuddy 任务包已就绪**。代码由 4 个 WorkBuddy 任务并行产出，MainAgent 负责验收与推送 GitHub。
+
+## 核心特性（v1 目标）
+
+- **一个接口，多来源接入**：每个服务一个独立来源 Token（`uns_`），可停用 / 轮换；`curl` 一行即可推。
+- **多格式**：`text` / `markdown` / `html`（服务端白名单清洗）/ `code`（等宽展示 + 复制）。
+- **一键复制**：通知栏 Action「复制验证码 / 复制 Key」→ 透明 Activity 写剪贴板（绕开 Android 10+ 后台剪贴板限制）。
+- **实时 + 不丢消息**：Android 前台服务常驻 WebSocket，断线指数退避重连 + `since_seq` 补拉；本地 Room 缓存。
+- **澎湃 OS 适配**：App 内置「HyperOS 设置指引」页；文档给出自启动 / 省电无限制 / 锁定后台 / 锁屏与悬浮通知的完整步骤。
+- **兼容 ntfy**：`POST /api/v1/ntfy/{来源slug}` 支持 ntfy 的 Header 与 JSON 发布格式，Apprise / 脚本生态可直接接入。
+- **配套**：Web 控制台（来源管理、收件箱、配对码）、Python 单文件 SDK/CLI、邮箱验证码连接器、Docker Compose + Caddy 自动 HTTPS、GitHub Actions CI（含 Android APK 构建）。
+
+## 仓库结构
+
+```
+docs/       01 调研报告 · 02 架构与接口契约 · 06 验收清单 · 07 WorkBuddy 任务分配
+            （03 部署指南 · 04 接入指南 · 05 澎湃OS 设置指南 由任务 04 产出）
+contracts/  openapi.json · ws-protocol.md          # 冻结契约，所有端以它为准
+server/     FastAPI + SQLite + WebSocket（任务 01）
+android/    Kotlin + Compose App（任务 02）
+console/    React 18 + Vite + TS 控制台（任务 03）
+sdk/        Python 单文件 CLI/SDK + curl/Node/Go 示例（任务 04）
+connectors/ mail_code_watch 邮箱验证码连接器（任务 04）
+deploy/     docker-compose · Caddyfile · systemd · backup.sh（任务 04）
+workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
+```
+
+## 快速开始
+
+1. **派发任务**：看 [`docs/07-WorkBuddy任务分配.md`](docs/07-WorkBuddy任务分配.md)，把 [`workbuddy/README.md`](workbuddy/README.md) 里 4 段提示词分别粘贴到 WorkBuddy 的 4 个会话。
+2. **等验收**：4 份报告生成后，让 MainAgent 按 [`docs/06-验收清单.md`](docs/06-验收清单.md) 验收。
+3. **上 GitHub**：建好空仓库后由 MainAgent 统一 commit + push（走本机 SSH key），Actions 会自动构建 debug APK。
+4. **部署上线**：按 `docs/03-部署指南.md` 在服务器 `docker compose up -d --build`，得到 `https://<你的域名>`。
+5. **接入**：按 `docs/04-接入指南.md` 创建来源并推送；按 `docs/05-小米澎湃OS设置指南.md` 在手机上完成保活设置。
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [01-调研报告](docs/01-调研报告.md) | 澎湃 OS 约束、现成方案对比、选型与风险 |
+| [02-架构与接口契约](docs/02-架构与接口契约.md) | 数据模型、REST/WS 契约、Android 行为、环境变量、目录边界 |
+| [06-验收清单](docs/06-验收清单.md) | 逐任务可执行的验收命令与通过标准 |
+| [07-WorkBuddy任务分配](docs/07-WorkBuddy任务分配.md) | 任务拆分、并发边界、直接调用 WorkBuddy CLI 的结论 |
+| [workbuddy/README](workbuddy/README.md) | 复制即用的 4 段提示词 |
+
+## 许可
+
+MIT（见 [LICENSE](LICENSE)）
