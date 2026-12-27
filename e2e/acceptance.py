@@ -16,6 +16,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 BASE = "http://127.0.0.1:18080"
 WS_BASE = "ws://127.0.0.1:18080"
@@ -82,6 +85,55 @@ def err_code(payload) -> str:
     return ""
 
 
+def raw_http(method: str, path: str, headers: dict[str, str], body: bytes = b""):
+    """原始 socket 发请求：Header 按 UTF-8 字节发送（urllib 只允许 latin-1，发不了中文 Header）。
+
+    ntfy 客户端就是这么发中文 Title/Actions 的，用来独立验证服务端的 latin-1→utf-8 还原。
+    """
+    import socket
+    from urllib.parse import urlsplit
+
+    u = urlsplit(BASE)
+    host, port = u.hostname, u.port or (443 if u.scheme == "https" else 80)
+    lines = [f"{method} {path} HTTP/1.1", f"Host: {u.netloc}", "Connection: close", f"Content-Length: {len(body)}"]
+    for k, v in headers.items():
+        lines.append(f"{k}: {v}")
+    req = ("\r\n".join(lines) + "\r\n\r\n").encode("utf-8") + body
+    sock = socket.create_connection((host, port), timeout=20)
+    if u.scheme == "https":
+        import ssl
+
+        sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+    try:
+        sock.sendall(req)
+        chunks = []
+        while True:
+            data = sock.recv(65536)
+            if not data:
+                break
+            chunks.append(data)
+    finally:
+        sock.close()
+    data = b"".join(chunks)
+    head, _, rest = data.partition(b"\r\n\r\n")
+    status = int(head.split(b"\r\n", 1)[0].split(b" ")[1])
+    if b"transfer-encoding: chunked" in head.lower():
+        out, buf = b"", rest
+        while buf:
+            size_line, _, buf = buf.partition(b"\r\n")
+            size = int(size_line.split(b";")[0], 16)
+            if size == 0:
+                break
+            out += buf[:size]
+            buf = buf[size + 2:]
+        rest = out
+    try:
+        payload = json.loads(rest.decode("utf-8"))
+    except Exception:
+        payload = rest.decode("utf-8", "replace")
+    return status, payload
+
+
 def ws_connect(token: str | None, since_seq: int = 0, via_query: bool = False):
     from websockets.sync.client import connect as ws_connect_sync  # 延迟导入，缺库时只影响 WS 段
 
@@ -136,7 +188,6 @@ def main() -> int:
     st, j, h = http("GET", "/healthz")
     check("GET /healthz -> 200 ok", st == 200 and isinstance(j, dict) and j.get("status") == "ok", f"{st} {j}")
     check("healthz 带 version/time", isinstance(j, dict) and j.get("version") and j.get("time"), str(j))
-    check("响应头 X-Content-Type-Options=nosniff", (h.get("X-Content-Type-Options") or h.get("x-content-type-options")) == "nosniff", str(h))
 
     # ---------- 1. 登录 / 会话 ----------
     section("1. 登录与会话")
@@ -145,8 +196,9 @@ def main() -> int:
     st, j, _ = http("POST", "/api/v1/auth/login", {"username": ADMIN, "password": PASSWORD})
     token = j.get("token") if isinstance(j, dict) else None
     check("正确登录 -> 200 + un_ Token", st == 200 and isinstance(token, str) and token.startswith("un_"), f"{st} {type(j)}")
-    st, j, _ = http("GET", "/api/v1/auth/me", token=token)
+    st, j, h = http("GET", "/api/v1/auth/me", token=token)
     check("GET /auth/me -> 用户名一致 + ws_path", st == 200 and j.get("username") == ADMIN and j.get("ws_path") == "/api/v1/ws", f"{st} {j}")
+    check("/api/* 响应带 X-Content-Type-Options=nosniff", (h.get("X-Content-Type-Options") or h.get("x-content-type-options")) == "nosniff", str(h))
     st, j, _ = http("GET", "/api/v1/sources")
     check("无 Token 访问 /sources -> 401", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
 
@@ -264,10 +316,11 @@ def main() -> int:
 
     # ---------- 5. ntfy 兼容 ----------
     section("5. ntfy 兼容 /api/v1/ntfy/{topic}")
-    st, j, _ = http("POST", f"/api/v1/ntfy/{slug}", body="备份 **成功**，耗时 11 分钟", token=src_tok, headers={
+    st, j = raw_http("POST", f"/api/v1/ntfy/{slug}", {
+        "Authorization": f"Bearer {src_tok}", "Content-Type": "text/plain; charset=utf-8",
         "Title": "ntfy 备份完成", "Priority": "urgent", "Tags": "white_check_mark,backup", "Markdown": "yes",
         "Click": "https://example.com/runs/1", "Actions": "copy, 复制验证码, 112233",
-    }, expect_json=True)
+    }, "备份 **成功**，耗时 11 分钟".encode("utf-8"))
     check("ntfy Header 风格 -> 200 + ntfy 响应字段",
           st == 200 and isinstance(j, dict) and j.get("event") == "message" and j.get("topic") == slug and j.get("priority") == 5
           and "backup" in (j.get("tags") or []) and isinstance(j.get("time"), int) and j.get("title") == "ntfy 备份完成",
@@ -299,7 +352,7 @@ def main() -> int:
     st, lst2, _ = http("GET", f"/api/v1/messages?limit=3&before_seq={its[-1]['seq']}", token=token)
     its2 = lst2.get("items", []) if isinstance(lst2, dict) else []
     check("before_seq 翻页：全部更小且倒序", st == 200 and len(its2) >= 1 and all(x["seq"] < its[-1]["seq"] for x in its2) and its2[0]["seq"] > its2[-1]["seq"], f"{st} {[x['seq'] for x in its2]}")
-    st, lst3, _ = http("GET", f"/api/v1/messages?after_seq={text_seq - 1}&limit=200", token=token)
+    st, lst3, _ = http("GET", f"/api/v1/messages?after_seq={text_seq - 1}&limit=100", token=token)
     its3 = lst3.get("items", []) if isinstance(lst3, dict) else []
     seqs = [x["seq"] for x in its3]
     check("after_seq 补拉：升序且包含本次测试消息", st == 200 and seqs == sorted(seqs) and text_seq in seqs and md_seq in seqs, f"{st} n={len(seqs)}")
@@ -311,7 +364,7 @@ def main() -> int:
     # 先标已读一条，再验证 unread=1 过滤确实排除已读
     st, j, _ = http("POST", f"/api/v1/messages/{text_id}/read", token=token)
     check("标已读 -> read_at 非空", st == 200 and j.get("read_at"), f"{st} {j}")
-    st, lst6, _ = http("GET", f"/api/v1/messages?after_seq={text_seq - 1}&limit=200&unread=1", token=token)
+    st, lst6, _ = http("GET", f"/api/v1/messages?after_seq={text_seq - 1}&limit=100&unread=1", token=token)
     unread_items = lst6.get("items", []) if isinstance(lst6, dict) else []
     unread_ids = [x["id"] for x in unread_items]
     check("unread=1 只返回未读且已读消息被排除",
