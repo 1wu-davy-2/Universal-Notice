@@ -140,10 +140,20 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/notify \
   -H "Authorization: Bearer uns_<来源Token>" \
   -H "Content-Type: application/json" \
   -d '{"title":"Hello","body":"万能通知部署成功","format":"text","priority":"high"}'
-# 响应：{"id":"...","seq":1,"created_at":"...","updated_at":"...","updated":false}
+# 响应：{"id":"...","seq":1,"created_at":"...","updated_at":"...","updated":false,"notify_at":"..."}
 ```
 
-常用推送字段：`title`、`body`、`format`（`text`/`markdown`/`html`/`code`）、`priority`（`min`/`low`/`default`/`high`/`urgent` 或 1-5）、`tags`、`code`（复制验证码）、`click_url`、`dedup_key`、`ttl_seconds`。详见 `docs/04-接入指南.md`。
+常用推送字段：`title`、`body`、`format`（`text`/`markdown`/`html`/`code`/`image`/`auto`）、`priority`（`min`/`low`/`default`/`high`/`urgent` 或 1-5）、`tags`、`code`（复制验证码）、`click_url`、`dedup_key`、`ttl_seconds`，以及定时提醒三选一（互斥）：`remind_at`（ISO8601）、`remind_after_seconds`（1–2592000）、`remind_time`（`HH:MM`，用户时区下一个该时刻）。详见 `docs/04-接入指南.md`。
+
+**免打扰时段（把“0 点的消息留到早上 09:30 再提醒”）**：默认 `23:00–09:30`（`Asia/Shanghai`，默认关闭），用会话 Token 设置：
+
+```bash
+curl -s -X PATCH http://127.0.0.1:8080/api/v1/settings \
+  -H "Authorization: Bearer <un_ Token>" -H "Content-Type: application/json" \
+  -d '{"quiet_hours":{"enabled":true,"start":"23:00","end":"09:30","timezone":"Asia/Shanghai"}}'
+```
+
+开启后，免打扰时段内到达的普通立即消息会自动延后到 `quiet_hours.end` 时刻再由调度器释放并广播（`priority=5`/urgent 豁免；显式带 `remind_*` 的消息按指定时间，不再被免打扰改写）。
 
 ### 4.4 自检
 
