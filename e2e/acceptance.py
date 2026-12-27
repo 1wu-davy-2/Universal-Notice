@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""万能通知 Universal Notice · 独立黑盒验收脚本（MainAgent 所有，不依赖 server 内部代码）
+
+用法（先用 server 的 venv 起好服务，端口任意）：
+    server\\.venv\\Scripts\\python.exe e2e\\acceptance.py --base http://127.0.0.1:18080 --password acceptpass123
+
+依赖：Python 3.11+ 标准库；WebSocket 用 `websockets`（server 的 uvicorn[standard] 已自带）。
+覆盖：契约 docs/02 与 contracts/ws-protocol.md 的每一条对外行为；任何一项 FAIL 退出码为 1。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.request
+
+BASE = "http://127.0.0.1:18080"
+WS_BASE = "ws://127.0.0.1:18080"
+ADMIN = "admin"
+PASSWORD = "acceptpass123"
+VERBOSE = False
+
+RESULTS: list[tuple[bool, str, str]] = []
+
+
+def check(name: str, cond: bool, detail: str = "") -> bool:
+    RESULTS.append((bool(cond), name, detail))
+    mark = "PASS" if cond else "FAIL"
+    line = f"[{mark}] {name}" + (f"  -- {detail}" if (detail and (not cond or VERBOSE)) else "")
+    print(line)
+    return bool(cond)
+
+
+def section(title: str) -> None:
+    print(f"\n=== {title} ===")
+
+
+def http(method: str, path: str, body=None, token: str | None = None, headers: dict | None = None,
+         expect_json: bool = True):
+    """返回 (status, json_or_text, headers)。"""
+    url = BASE + path
+    h = dict(headers or {})
+    data = None
+    if body is not None:
+        if isinstance(body, (bytes, bytearray)):
+            data = bytes(body)
+        elif isinstance(body, str):
+            data = body.encode("utf-8")
+        else:
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            h.setdefault("Content-Type", "application/json")
+    if token:
+        h["Authorization"] = "Bearer " + token
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            text = resp.read().decode("utf-8", "replace")
+            payload = None
+            if text and expect_json:
+                try:
+                    payload = json.loads(text)
+                except json.JSONDecodeError:
+                    payload = text
+            return resp.status, payload, dict(resp.headers)
+    except urllib.error.HTTPError as e:
+        text = e.read().decode("utf-8", "replace")
+        try:
+            payload = json.loads(text)
+        except Exception:
+            payload = text
+        return e.code, payload, dict(e.headers)
+    except Exception as e:  # noqa: BLE001
+        return 0, {"client_error": repr(e)}, {}
+
+
+def err_code(payload) -> str:
+    if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+        return str(payload["error"].get("code", ""))
+    return ""
+
+
+def ws_connect(token: str | None, since_seq: int = 0, via_query: bool = False):
+    from websockets.sync.client import connect as ws_connect_sync  # 延迟导入，缺库时只影响 WS 段
+
+    url = f"{WS_BASE}/api/v1/ws?since_seq={since_seq}"
+    kwargs = {"open_timeout": 10, "close_timeout": 3}
+    if token and via_query:
+        url += f"&token={token}"
+    elif token:
+        kwargs["additional_headers"] = {"Authorization": f"Bearer {token}"}
+    try:
+        return ws_connect_sync(url, **kwargs)
+    except TypeError:
+        # 旧版 websockets 用 extra_headers
+        if token and not via_query:
+            kwargs.pop("additional_headers", None)
+            kwargs["extra_headers"] = {"Authorization": f"Bearer {token}"}
+        return ws_connect_sync(url, **kwargs)
+
+
+def ws_recv_until(ws, predicate, timeout: float = 6.0):
+    """读取帧直到 predicate(frame) 为真；返回 (frame, error_str)。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            frame = json.loads(ws.recv(timeout=max(0.1, deadline - time.time())))
+        except TimeoutError:
+            return None, "timeout"
+        except Exception as e:  # noqa: BLE001
+            return None, repr(e)
+        if predicate(frame):
+            return frame, ""
+    return None, "timeout"
+
+
+def main() -> int:
+    global BASE, WS_BASE, ADMIN, PASSWORD, VERBOSE
+    ap = argparse.ArgumentParser(description="Universal Notice 独立黑盒验收")
+    ap.add_argument("--base", default=BASE)
+    ap.add_argument("--admin", default=ADMIN)
+    ap.add_argument("--password", default=PASSWORD)
+    ap.add_argument("--verbose", action="store_true")
+    args = ap.parse_args()
+    BASE = args.base.rstrip("/")
+    WS_BASE = BASE.replace("https://", "wss://").replace("http://", "ws://")
+    ADMIN, PASSWORD, VERBOSE = args.admin, args.password, args.verbose
+
+    suffix = secrets.token_hex(2)
+    slug = f"accept-{suffix}"
+
+    # ---------- 0. 健康检查 ----------
+    section("0. 健康检查")
+    st, j, h = http("GET", "/healthz")
+    check("GET /healthz -> 200 ok", st == 200 and isinstance(j, dict) and j.get("status") == "ok", f"{st} {j}")
+    check("healthz 带 version/time", isinstance(j, dict) and j.get("version") and j.get("time"), str(j))
+    check("响应头 X-Content-Type-Options=nosniff", (h.get("X-Content-Type-Options") or h.get("x-content-type-options")) == "nosniff", str(h))
+
+    # ---------- 1. 登录 / 会话 ----------
+    section("1. 登录与会话")
+    st, j, _ = http("POST", "/api/v1/auth/login", {"username": ADMIN, "password": "wrong-password"})
+    check("错误密码登录 -> 401 unauthorized", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/auth/login", {"username": ADMIN, "password": PASSWORD})
+    token = j.get("token") if isinstance(j, dict) else None
+    check("正确登录 -> 200 + un_ Token", st == 200 and isinstance(token, str) and token.startswith("un_"), f"{st} {type(j)}")
+    st, j, _ = http("GET", "/api/v1/auth/me", token=token)
+    check("GET /auth/me -> 用户名一致 + ws_path", st == 200 and j.get("username") == ADMIN and j.get("ws_path") == "/api/v1/ws", f"{st} {j}")
+    st, j, _ = http("GET", "/api/v1/sources")
+    check("无 Token 访问 /sources -> 401", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
+
+    # ---------- 2. 配对码 ----------
+    section("2. 配对码")
+    st, j, _ = http("POST", "/api/v1/auth/pairing-code", token=token)
+    code = j.get("code") if isinstance(j, dict) else None
+    check("生成 6 位配对码", st == 200 and isinstance(code, str) and len(code) == 6 and code.isdigit() and j.get("expires_at"), f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/auth/pair", {"code": "000000" if code != "000000" else "111111", "device_name": "pytest-dev"})
+    check("错误配对码 -> 400 pairing_invalid", st in (400, 401) and err_code(j) == "pairing_invalid", f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/auth/pair", {"code": code, "device_name": "accept-device"})
+    token2 = j.get("token") if isinstance(j, dict) else None
+    check("正确配对码 -> 200 + 新 Token", st == 200 and isinstance(token2, str) and token2.startswith("un_"), f"{st} {j}")
+    st, j, _ = http("GET", "/api/v1/auth/me", token=token2)
+    check("配对得到的 Token 可用", st == 200 and j.get("username") == ADMIN, f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/auth/pair", {"code": code, "device_name": "reuse"})
+    check("配对码一次性（复用 -> 400 pairing_invalid）", st in (400, 401) and err_code(j) == "pairing_invalid", f"{st} {j}")
+
+    # ---------- 3. 来源管理 ----------
+    section("3. 来源管理")
+    st, j, _ = http("POST", "/api/v1/sources", {"name": "验收来源", "slug": slug, "icon": "🧪", "color": "#22C55E", "default_priority": "high"}, token=token)
+    src = j.get("source") if isinstance(j, dict) else None
+    src_tok = j.get("token") if isinstance(j, dict) else None
+    src_id = src.get("id") if isinstance(src, dict) else None
+    check("创建来源 -> 201 + 明文 Token 一次 + priority 归一化=4",
+          st == 201 and isinstance(src_tok, str) and src_tok.startswith("uns_") and src.get("default_priority") == 4,
+          f"{st} {j if not isinstance(j, dict) else list(j.keys())}")
+    st, j, _ = http("POST", "/api/v1/sources", {"name": "重复", "slug": slug}, token=token)
+    check("重复 slug -> 409", st == 409, f"{st} {j}")
+    st, j, _ = http("GET", "/api/v1/sources", token=token)
+    items = j.get("items", []) if isinstance(j, dict) else []
+    mine = next((s for s in items if s.get("slug") == slug), None)
+    check("来源列表含新来源、无明文 token 字段、token_prefix 一致",
+          bool(mine) and "token" not in mine and mine.get("token_prefix") == src_tok[:10],
+          f"mine={mine}")
+    st, j, _ = http("PATCH", f"/api/v1/sources/{src_id}", {"name": "验收来源-改", "default_priority": "low"}, token=token)
+    check("PATCH 来源：改名 + priority=2", st == 200 and j.get("name") == "验收来源-改" and j.get("default_priority") == 2, f"{st} {j}")
+    st, j, _ = http("POST", f"/api/v1/sources/{src_id}/rotate-token", token=token)
+    new_tok = j.get("token") if isinstance(j, dict) else None
+    check("轮换 Token -> 200 + 新 Token", st == 200 and isinstance(new_tok, str) and new_tok.startswith("uns_") and new_tok != src_tok, f"{st} {j}")
+    st, j, _ = http("GET", "/api/v1/notify/ping", token=src_tok)
+    check("旧来源 Token 失效 -> 401", st == 401, f"{st} {j}")
+    st, j, _ = http("GET", "/api/v1/notify/ping", token=new_tok)
+    check("新来源 Token 有效 -> ok=true", st == 200 and j.get("ok") is True and j.get("source", {}).get("slug") == slug, f"{st} {j}")
+    src_tok = new_tok
+    http("PATCH", f"/api/v1/sources/{src_id}", {"enabled": False}, token=token)
+    st, j, _ = http("POST", "/api/v1/notify", {"title": "停用测试", "body": "x"}, token=src_tok)
+    check("停用来源推送 -> 403", st == 403, f"{st} {j}")
+    http("PATCH", f"/api/v1/sources/{src_id}", {"enabled": True}, token=token)
+    st, j, _ = http("POST", "/api/v1/sources", {"name": "待删除来源", "slug": f"del-{suffix}"}, token=token)
+    del_id = (j.get("source") or {}).get("id") if isinstance(j, dict) else None
+    st, _, _ = http("DELETE", f"/api/v1/sources/{del_id}", token=token)
+    st2, j2, _ = http("GET", f"/api/v1/sources/{del_id}", token=token)
+    check("删除来源 -> 204 且再查 404", st == 204 and st2 == 404, f"{st} {st2} {j2}")
+
+    # ---------- 4. 推送 /api/v1/notify ----------
+    section("4. 推送 /api/v1/notify")
+    t0 = f"文本测试-{suffix}"
+    st, j, _ = http("POST", "/api/v1/notify", {"title": t0, "body": "hello world", "format": "text"}, token=src_tok)
+    check("文本推送 -> 201 updated=false + ULID(26) + seq", st == 201 and j.get("updated") is False and len(j.get("id", "")) == 26 and isinstance(j.get("seq"), int), f"{st} {j}")
+    text_id, text_seq = j.get("id"), j.get("seq")
+
+    code_val = "482913"
+    st, j, _ = http("POST", "/api/v1/notify", {
+        "title": "GitHub 验证码", "body": "您的验证码是 **482913**，10 分钟内有效。", "format": "markdown",
+        "priority": "high", "tags": ["验证码", "github"], "code": code_val,
+        "ttl_seconds": 600, "click_url": "https://example.com/login",
+    }, token=src_tok)
+    md_id, md_seq = j.get("id"), j.get("seq")
+    check("Markdown+code 推送 -> 201", st == 201, f"{st} {j}")
+    st, msg, _ = http("GET", f"/api/v1/messages/{md_id}", token=token)
+    acts = msg.get("actions") if isinstance(msg, dict) else None
+    check("消息字段：format/priority/tags/click_url/expires_at",
+          st == 200 and msg.get("format") == "markdown" and msg.get("priority") == 4 and msg.get("tags") == ["验证码", "github"]
+          and msg.get("click_url") == "https://example.com/login" and msg.get("expires_at") and msg.get("code") == code_val,
+          json.dumps(msg, ensure_ascii=False)[:300])
+    check("code 自动生成 copy 动作", isinstance(acts, list) and len(acts) == 1 and acts[0].get("type") == "copy" and acts[0].get("value") == code_val, str(acts))
+    check("Message.source 内嵌对象", isinstance(msg.get("source"), dict) and msg["source"].get("slug") == slug and msg["source"].get("icon") == "🧪", str(msg.get("source")))
+
+    st, j, _ = http("POST", "/api/v1/notify", {
+        "title": "HTML 清洗测试", "format": "html",
+        "body": '<p onclick="x()">hi <b>ok</b></p><script>alert(1)</script><a href="javascript:alert(1)">bad</a><a href="https://example.com">good</a>',
+    }, token=src_tok)
+    html_id = j.get("id")
+    st, msg, _ = http("GET", f"/api/v1/messages/{html_id}", token=token)
+    hb = msg.get("body", "") if isinstance(msg, dict) else ""
+    check("HTML 白名单清洗：去 script/onclick/javascript:，留 <b> 与 https 链接",
+          st == 200 and "<b>ok</b>" in hb and "script" not in hb.lower() and "onclick" not in hb.lower() and "javascript:" not in hb.lower() and "https://example.com" in hb,
+          hb[:200])
+
+    st, j, _ = http("POST", "/api/v1/notify", {"title": "   ", "body": ""}, token=src_tok)
+    check("title/body 全空 -> 422 validation_error", st == 422 and err_code(j) == "validation_error", f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "format": "pdf"}, token=src_tok)
+    check("非法 format -> 422", st == 422, f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "actions": [{"type": "copy", "label": "a", "value": "b"}, {"type": "open", "label": "o", "value": "javascript:alert(1)"}]}, token=src_tok)
+    check("open 动作非 http(s) -> 422", st == 422, f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/notify", {"title": "超大", "body": "a" * 70000}, token=src_tok)
+    check("正文超 64KB -> 413 payload_too_large", st == 413 and err_code(j) == "payload_too_large", f"{st} {j}")
+
+    # 默认优先级（来源 default_priority=low=2）
+    st, j, _ = http("POST", "/api/v1/notify", {"title": f"默认优先级-{suffix}", "body": "p"}, token=src_tok)
+    st2, msg, _ = http("GET", f"/api/v1/messages/{j.get('id')}", token=token)
+    check("省略 priority 用来源 default_priority=2", st == 201 and msg.get("priority") == 2, f"{st} {msg.get('priority') if isinstance(msg, dict) else msg}")
+
+    # dedup
+    dk = f"dedup-{suffix}"
+    st, j1, _ = http("POST", "/api/v1/notify", {"title": "告警开始", "body": "v1", "dedup_key": dk, "priority": "high"}, token=src_tok)
+    did, dseq = j1.get("id"), j1.get("seq")
+    check("dedup 首次 -> 201 updated=false", st == 201 and j1.get("updated") is False, f"{st} {j1}")
+    http("POST", f"/api/v1/messages/{did}/read", token=token)
+    st, j2, _ = http("POST", "/api/v1/notify", {"title": "告警更新", "body": "v2", "format": "markdown", "dedup_key": dk, "priority": "urgent"}, token=src_tok)
+    check("dedup 再次 -> 200 updated=true 且 id/seq 不变", st == 200 and j2.get("updated") is True and j2.get("id") == did and j2.get("seq") == dseq, f"{st} {j2}")
+    st, msg, _ = http("GET", f"/api/v1/messages/{did}", token=token)
+    check("dedup 更新内容、priority=5、清空 read_at", st == 200 and msg.get("title") == "告警更新" and msg.get("priority") == 5 and msg.get("read_at") is None, json.dumps(msg, ensure_ascii=False)[:200])
+
+    # ---------- 5. ntfy 兼容 ----------
+    section("5. ntfy 兼容 /api/v1/ntfy/{topic}")
+    st, j, _ = http("POST", f"/api/v1/ntfy/{slug}", body="备份 **成功**，耗时 11 分钟", token=src_tok, headers={
+        "Title": "ntfy 备份完成", "Priority": "urgent", "Tags": "white_check_mark,backup", "Markdown": "yes",
+        "Click": "https://example.com/runs/1", "Actions": "copy, 复制验证码, 112233",
+    }, expect_json=True)
+    check("ntfy Header 风格 -> 200 + ntfy 响应字段",
+          st == 200 and isinstance(j, dict) and j.get("event") == "message" and j.get("topic") == slug and j.get("priority") == 5
+          and "backup" in (j.get("tags") or []) and isinstance(j.get("time"), int) and j.get("title") == "ntfy 备份完成",
+          f"{st} {j}")
+    st, lst, _ = http("GET", "/api/v1/messages?limit=1", token=token)
+    top = (lst.get("items") or [{}])[0] if isinstance(lst, dict) else {}
+    nt_acts = top.get("actions") or []
+    check("ntfy 消息已落库：format=markdown、click_url、copy action=112233",
+          top.get("format") == "markdown" and top.get("click_url") == "https://example.com/runs/1"
+          and any(a.get("type") == "copy" and a.get("value") == "112233" for a in nt_acts),
+          json.dumps(top, ensure_ascii=False)[:300])
+    st, j, _ = http("POST", f"/api/v1/ntfy/{slug}", body=json.dumps({"title": "ntfy-json", "message": "json body", "priority": 2, "tags": ["a"], "markdown": False}),
+                    token=src_tok, headers={"Content-Type": "application/json"}, expect_json=True)
+    check("ntfy JSON 发布 -> 200", st == 200 and isinstance(j, dict) and j.get("event") == "message" and j.get("title") == "ntfy-json", f"{st} {j}")
+    st, lst, _ = http("GET", "/api/v1/messages?limit=1", token=token)
+    top = (lst.get("items") or [{}])[0] if isinstance(lst, dict) else {}
+    check("ntfy JSON 消息：priority=2、format=text", top.get("priority") == 2 and top.get("format") == "text" and top.get("body") == "json body", json.dumps(top, ensure_ascii=False)[:200])
+    st, j, _ = http("POST", f"/api/v1/ntfy/no-such-topic-{suffix}", body="x", token=src_tok)
+    check("ntfy 未知 topic -> 404", st == 404, f"{st} {j}")
+
+    # ---------- 6. 消息查询 ----------
+    section("6. 消息查询 / 已读 / 删除")
+    st, lst, _ = http("GET", "/api/v1/messages?limit=3", token=token)
+    its = lst.get("items", []) if isinstance(lst, dict) else []
+    check("列表：默认 seq 倒序 + has_more + latest_seq",
+          st == 200 and len(its) == 3 and its[0]["seq"] > its[1]["seq"] > its[2]["seq"] and lst.get("has_more") is True
+          and lst.get("latest_seq", 0) >= its[0]["seq"],
+          f"{st} n={len(its)}")
+    st, lst2, _ = http("GET", f"/api/v1/messages?limit=3&before_seq={its[-1]['seq']}", token=token)
+    its2 = lst2.get("items", []) if isinstance(lst2, dict) else []
+    check("before_seq 翻页：全部更小且倒序", st == 200 and len(its2) >= 1 and all(x["seq"] < its[-1]["seq"] for x in its2) and its2[0]["seq"] > its2[-1]["seq"], f"{st} {[x['seq'] for x in its2]}")
+    st, lst3, _ = http("GET", f"/api/v1/messages?after_seq={text_seq - 1}&limit=200", token=token)
+    its3 = lst3.get("items", []) if isinstance(lst3, dict) else []
+    seqs = [x["seq"] for x in its3]
+    check("after_seq 补拉：升序且包含本次测试消息", st == 200 and seqs == sorted(seqs) and text_seq in seqs and md_seq in seqs, f"{st} n={len(seqs)}")
+    st, lst4, _ = http("GET", f"/api/v1/messages?limit=100&source_id={src_id}", token=token)
+    check("source_id 过滤：全部属于该来源", st == 200 and all(x["source"]["id"] == src_id for x in lst4.get("items", [])) and len(lst4.get("items", [])) >= 5, f"{st}")
+    st, lst5, _ = http("GET", f"/api/v1/messages?limit=100&q={urllib.request.quote(t0)}", token=token)
+    q_items = lst5.get("items", []) if isinstance(lst5, dict) else []
+    check("q 搜索命中目标标题", st == 200 and any(x["id"] == text_id for x in q_items), f"{st} {[x['title'] for x in q_items][:5]}")
+    # 先标已读一条，再验证 unread=1 过滤确实排除已读
+    st, j, _ = http("POST", f"/api/v1/messages/{text_id}/read", token=token)
+    check("标已读 -> read_at 非空", st == 200 and j.get("read_at"), f"{st} {j}")
+    st, lst6, _ = http("GET", f"/api/v1/messages?after_seq={text_seq - 1}&limit=200&unread=1", token=token)
+    unread_items = lst6.get("items", []) if isinstance(lst6, dict) else []
+    unread_ids = [x["id"] for x in unread_items]
+    check("unread=1 只返回未读且已读消息被排除",
+          st == 200 and all(x.get("read_at") is None for x in unread_items) and text_id not in unread_ids and len(unread_items) >= 1,
+          f"{st} n={len(unread_items)}")
+    st, msg, _ = http("GET", f"/api/v1/messages/{text_id}", token=token)
+    check("GET 单条：read_at 已持久化", st == 200 and msg.get("read_at"), f"{st}")
+    st, j, _ = http("POST", f"/api/v1/messages/{text_id}/unread", token=token)
+    check("标未读 -> read_at=null", st == 200 and j.get("read_at") is None, f"{st} {j}")
+    st, j, _ = http("POST", "/api/v1/messages/read-all", {"source_id": src_id}, token=token)
+    check("read-all -> updated >= 1", st == 200 and isinstance(j.get("updated"), int) and j.get("updated") >= 1, f"{st} {j}")
+    st, j, _ = http("GET", f"/api/v1/messages/{text_id}", token=token)
+    check("read-all 后消息已读", st == 200 and j.get("read_at"), f"{st}")
+
+    # ---------- 7. WebSocket ----------
+    section("7. WebSocket /api/v1/ws")
+    try:
+        ws = ws_connect(None, 0)
+        closed_code = None
+        try:
+            ws.recv(timeout=3)
+        except Exception as e:  # noqa: BLE001
+            rc = getattr(e, "rcvd", None)
+            closed_code = getattr(rc, "code", None) or getattr(ws, "close_code", None)
+        finally:
+            try:
+                ws.close()
+            except Exception:  # noqa: BLE001
+                pass
+        check("无 Token 连接被 close(4401)", closed_code == 4401, f"code={closed_code}")
+    except Exception as e:  # noqa: BLE001
+        check("无 Token 连接被 close(4401)", False, repr(e))
+
+    try:
+        ws = ws_connect(token, 0)
+        hello = json.loads(ws.recv(timeout=5))
+        check("hello 帧：server_version/latest_seq/ping_interval",
+              hello.get("type") == "hello" and "latest_seq" in hello and hello.get("ping_interval") and hello.get("server_version"),
+              str(hello)[:200])
+        replay = []
+        got_sync = False
+        deadline = time.time() + 8
+        while time.time() < deadline:
+            f = json.loads(ws.recv(timeout=5))
+            if f.get("type") == "message":
+                replay.append(f["data"])
+            elif f.get("type") == "sync_complete":
+                got_sync = True
+                break
+        check("since_seq=0 回放历史消息 + sync_complete", got_sync and len(replay) >= 5 and replay[0]["seq"] < replay[-1]["seq"], f"n={len(replay)} sync={got_sync}")
+
+        # 实时广播：message
+        rt_title = f"实时广播-{suffix}"
+        st, j, _ = http("POST", "/api/v1/notify", {"title": rt_title, "body": "realtime", "priority": "high"}, token=src_tok)
+        rt_id, rt_seq = j.get("id"), j.get("seq")
+        fr, err = ws_recv_until(ws, lambda x: x.get("type") == "message" and x.get("data", {}).get("id") == rt_id, timeout=6)
+        check("实时收到 message 帧", fr is not None, err)
+
+        # 实时广播：message_update（dedup）
+        http("POST", "/api/v1/notify", {"title": rt_title + " v2", "body": "realtime2", "dedup_key": f"rt-{suffix}", "priority": "high"}, token=src_tok)
+        # 上面第一次没带 dedup_key，这里再造一对 dedup 消息验证 update
+        st, ja, _ = http("POST", "/api/v1/notify", {"title": "ws-dedup", "body": "1", "dedup_key": f"wsd-{suffix}"}, token=src_tok)
+        _, __ = ws_recv_until(ws, lambda x: x.get("type") == "message" and x.get("data", {}).get("id") == ja.get("id"), timeout=6)
+        http("POST", "/api/v1/notify", {"title": "ws-dedup v2", "body": "2", "dedup_key": f"wsd-{suffix}"}, token=src_tok)
+        fr, err = ws_recv_until(ws, lambda x: x.get("type") == "message_update" and x.get("data", {}).get("id") == ja.get("id"), timeout=6)
+        check("实时收到 message_update 帧（dedup）", fr is not None and fr["data"]["title"] == "ws-dedup v2", err)
+
+        # 客户端 ping -> pong
+        ws.send(json.dumps({"type": "ping", "t": 123456789}))
+        fr, err = ws_recv_until(ws, lambda x: x.get("type") == "pong", timeout=5)
+        check("客户端 ping -> pong 且回显 t", fr is not None and fr.get("data", {}).get("t") == 123456789, err)
+
+        # 删除广播
+        st, _, _ = http("DELETE", f"/api/v1/messages/{rt_id}", token=token)
+        fr, err = ws_recv_until(ws, lambda x: x.get("type") == "message_delete" and x.get("data", {}).get("id") == rt_id, timeout=6)
+        check("DELETE 消息广播 message_delete", st == 204 and fr is not None and fr["data"].get("seq") == rt_seq, err)
+        st, j, _ = http("GET", f"/api/v1/messages/{rt_id}", token=token)
+        check("删除后 GET -> 404", st == 404, f"{st}")
+        ws.close()
+    except Exception as e:  # noqa: BLE001
+        check("WebSocket 段落异常", False, repr(e))
+
+    # 回放 since_seq
+    try:
+        ws = ws_connect(token, rt_seq)
+        hello = json.loads(ws.recv(timeout=5))
+        got_sync = False
+        saw_rt = False
+        while True:
+            f = json.loads(ws.recv(timeout=5))
+            if f.get("type") == "message" and f["data"].get("id") == rt_id:
+                saw_rt = True
+            if f.get("type") == "sync_complete":
+                got_sync = True
+                break
+        check("since_seq=rt_seq 回放：不再回放已删消息，正常 sync_complete", got_sync and not saw_rt, f"sync={got_sync} saw_deleted={saw_rt}")
+        ws.close()
+    except Exception as e:  # noqa: BLE001
+        check("since_seq 回放", False, repr(e))
+
+    # 查询 Token 方式（?token=）
+    try:
+        ws = ws_connect(token, 0, via_query=True)
+        hello = json.loads(ws.recv(timeout=5))
+        check("?token= 查询参数也能鉴权（调试兼容）", hello.get("type") == "hello", str(hello)[:120])
+        ws.close()
+    except Exception as e:  # noqa: BLE001
+        check("?token= 查询参数也能鉴权（调试兼容）", False, repr(e))
+
+    # ---------- 8. 登出 ----------
+    section("8. 登出")
+    st, _, _ = http("POST", "/api/v1/auth/logout", token=token2)
+    st2, j2, _ = http("GET", "/api/v1/auth/me", token=token2)
+    check("logout -> 204，旧 Token 再访问 -> 401", st == 204 and st2 == 401, f"{st} {st2}")
+
+    # ---------- 汇总 ----------
+    passed = sum(1 for ok, _, _ in RESULTS if ok)
+    failed = [r for r in RESULTS if not r[0]]
+    print("\n" + "=" * 60)
+    print(f"验收结果：{passed}/{len(RESULTS)} 通过，{len(failed)} 失败")
+    for _, name, detail in failed:
+        print(f"  FAIL: {name}  -- {detail}")
+    print("=" * 60)
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
