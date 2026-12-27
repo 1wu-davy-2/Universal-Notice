@@ -1,0 +1,299 @@
+"""Shared push/read service used by both ``/notify`` and the ntfy-compatible endpoint."""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from .config import Settings
+from .db import Database, utc_after, utc_now
+from .errors import ApiError
+from .models import is_http_url, normalize_priority
+from .sanitize import sanitize_html
+from .security import new_ulid
+
+logger = logging.getLogger("unotify.services")
+
+MAX_TAGS = 10
+MAX_TAG_LENGTH = 24
+MAX_ACTIONS = 3
+MAX_TITLE_LENGTH = 120
+AUTO_COPY_LABEL = "复制验证码"
+
+MESSAGE_SELECT = """
+SELECT m.seq, m.id, m.source_id, m.title, m.body, m.format, m.priority,
+       m.tags_json, m.actions_json, m.click_url, m.code, m.dedup_key,
+       m.created_at, m.updated_at, m.expires_at, m.read_at,
+       s.slug AS source_slug, s.name AS source_name,
+       s.icon AS source_icon, s.color AS source_color
+FROM messages m
+JOIN sources s ON s.id = m.source_id
+"""
+
+
+class Broadcaster(Protocol):
+    """Anything that can push a JSON frame to all WebSocket clients."""
+
+    async def broadcast(self, obj: dict[str, Any]) -> None: ...
+
+
+@dataclass(slots=True)
+class PushPayload:
+    """Normalised notification content shared by the REST and ntfy entry points."""
+
+    title: str = ""
+    body: str = ""
+    format: str = "text"
+    priority: int | None = None
+    tags: list[str] = field(default_factory=list)
+    code: str | None = None
+    actions: list[dict[str, str]] = field(default_factory=list)
+    click_url: str | None = None
+    dedup_key: str | None = None
+    ttl_seconds: int | None = None
+
+
+@dataclass(slots=True)
+class PushResult:
+    id: str
+    seq: int
+    created_at: str
+    updated_at: str
+    updated: bool
+    message: dict[str, Any]
+
+
+# --------------------------------------------------------------------------- serialisation
+
+
+def message_to_dict(row: Any) -> dict[str, Any]:
+    """Serialise a joined message row into the contract ``Message`` shape."""
+    return {
+        "id": row["id"],
+        "seq": row["seq"],
+        "source": {
+            "id": row["source_id"],
+            "slug": row["source_slug"],
+            "name": row["source_name"],
+            "icon": row["source_icon"],
+            "color": row["source_color"],
+        },
+        "title": row["title"],
+        "body": row["body"],
+        "format": row["format"],
+        "priority": row["priority"],
+        "tags": json.loads(row["tags_json"] or "[]"),
+        "actions": json.loads(row["actions_json"] or "[]"),
+        "click_url": row["click_url"],
+        "code": row["code"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "expires_at": row["expires_at"],
+        "read_at": row["read_at"],
+    }
+
+
+async def get_message(db: Database, message_id: str) -> dict[str, Any] | None:
+    row = await db.fetchone(MESSAGE_SELECT + " WHERE m.id = ?", (message_id,))
+    return message_to_dict(row) if row is not None else None
+
+
+async def latest_seq(db: Database) -> int:
+    row = await db.fetchone("SELECT COALESCE(MAX(seq), 0) AS v FROM messages")
+    return int(row["v"]) if row is not None else 0
+
+
+# --------------------------------------------------------------------------- normalisation
+
+
+def _validate_actions(actions: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Final defensive validation of action dicts before persisting."""
+    cleaned: list[dict[str, str]] = []
+    for action in actions:
+        atype = action.get("type")
+        label = str(action.get("label", ""))[:20]
+        value = str(action.get("value", ""))
+        if atype not in ("copy", "open"):
+            raise ApiError(422, "validation_error", "action type must be 'copy' or 'open'")
+        if len(value) > 1024:
+            raise ApiError(422, "validation_error", "action value is too long")
+        if atype == "open" and not is_http_url(value):
+            raise ApiError(422, "validation_error", "open action value must be an http/https URL")
+        cleaned.append({"type": atype, "label": label, "value": value})
+    return cleaned
+
+
+def normalize_payload(payload: PushPayload, max_body_bytes: int) -> PushPayload:
+    """Apply contract rules: emptiness, size, html sanitising, auto copy action."""
+    title = (payload.title or "")[:MAX_TITLE_LENGTH]
+    body = payload.body or ""
+    if not title.strip() and not body.strip():
+        raise ApiError(422, "validation_error", "title and body cannot both be empty")
+    if len(body.encode("utf-8")) > max_body_bytes:
+        raise ApiError(
+            413,
+            "payload_too_large",
+            f"body exceeds {max_body_bytes} bytes",
+            details={"max_body_bytes": max_body_bytes},
+        )
+
+    fmt = payload.format if payload.format in ("text", "markdown", "html", "code") else "text"
+    if fmt == "html":
+        body = sanitize_html(body)
+
+    priority: int | None = None
+    if payload.priority is not None:
+        try:
+            priority = normalize_priority(payload.priority)
+        except ValueError as exc:
+            raise ApiError(422, "validation_error", str(exc)) from None
+
+    code = payload.code if payload.code not in (None, "") else None
+    if code is not None and len(code) > 256:
+        raise ApiError(422, "validation_error", "code is too long")
+
+    actions = _validate_actions(list(payload.actions or []))
+    if len(actions) > MAX_ACTIONS:
+        raise ApiError(422, "validation_error", f"at most {MAX_ACTIONS} actions are allowed")
+    if code is not None and not any(action["type"] == "copy" for action in actions):
+        actions.append({"type": "copy", "label": AUTO_COPY_LABEL, "value": code})
+
+    click_url = payload.click_url or None
+    if click_url is not None:
+        if len(click_url) > 2048 or not is_http_url(click_url):
+            raise ApiError(422, "validation_error", "click_url must be an http/https URL")
+
+    tags = [str(tag)[:MAX_TAG_LENGTH] for tag in (payload.tags or [])][:MAX_TAGS]
+
+    dedup_key = payload.dedup_key or None
+    if dedup_key is not None and len(dedup_key) > 64:
+        raise ApiError(422, "validation_error", "dedup_key is too long")
+
+    ttl = payload.ttl_seconds
+    if ttl is not None and not (60 <= int(ttl) <= 2_592_000):
+        raise ApiError(422, "validation_error", "ttl_seconds must be between 60 and 2592000")
+
+    return PushPayload(
+        title=title,
+        body=body,
+        format=fmt,
+        priority=priority,
+        tags=tags,
+        code=code,
+        actions=actions,
+        click_url=click_url,
+        dedup_key=dedup_key,
+        ttl_seconds=int(ttl) if ttl is not None else None,
+    )
+
+
+# --------------------------------------------------------------------------- push
+
+
+async def push_message(
+    db: Database,
+    hub: Broadcaster | None,
+    settings: Settings,
+    source: Any,
+    payload: PushPayload,
+    *,
+    run_cleanup: bool = True,
+) -> PushResult:
+    """Persist a notification (insert or dedup-update), broadcast it and clean up.
+
+    ``source`` needs ``id`` and ``default_priority`` attributes (see ``auth.SourceContext``).
+    """
+    # Imported lazily to avoid a circular import at module load time.
+    from .cleanup import cleanup_expired
+
+    data = normalize_payload(payload, settings.max_body_bytes)
+    priority = data.priority if data.priority is not None else int(source.default_priority)
+    now = utc_now()
+    expires_at = utc_after(data.ttl_seconds) if data.ttl_seconds is not None else None
+    tags_json = json.dumps(data.tags, ensure_ascii=False)
+    actions_json = json.dumps(data.actions, ensure_ascii=False)
+
+    async with db.lock:
+        existing = None
+        if data.dedup_key is not None:
+            existing = await db.fetchone(
+                "SELECT id, seq, created_at FROM messages "
+                "WHERE source_id = ? AND dedup_key = ? AND (expires_at IS NULL OR expires_at > ?) "
+                "ORDER BY seq DESC LIMIT 1",
+                (source.id, data.dedup_key, now),
+            )
+        if existing is not None:
+            message_id = existing["id"]
+            seq = int(existing["seq"])
+            created_at = existing["created_at"]
+            updated = True
+            await db.execute(
+                "UPDATE messages SET title = ?, body = ?, format = ?, priority = ?, tags_json = ?, "
+                "actions_json = ?, click_url = ?, code = ?, expires_at = ?, updated_at = ?, read_at = NULL "
+                "WHERE id = ?",
+                (
+                    data.title,
+                    data.body,
+                    data.format,
+                    priority,
+                    tags_json,
+                    actions_json,
+                    data.click_url,
+                    data.code,
+                    expires_at,
+                    now,
+                    message_id,
+                ),
+            )
+        else:
+            message_id = new_ulid()
+            updated = False
+            created_at = now
+            seq = await db.insert(
+                "INSERT INTO messages (id, source_id, title, body, format, priority, tags_json, "
+                "actions_json, click_url, code, dedup_key, created_at, updated_at, expires_at, read_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+                (
+                    message_id,
+                    source.id,
+                    data.title,
+                    data.body,
+                    data.format,
+                    priority,
+                    tags_json,
+                    actions_json,
+                    data.click_url,
+                    data.code,
+                    data.dedup_key,
+                    now,
+                    now,
+                    expires_at,
+                ),
+            )
+
+    message = await get_message(db, message_id)
+    if message is None:  # pragma: no cover - would indicate a corrupt database
+        raise ApiError(500, "internal_error", "message could not be loaded after write")
+
+    if hub is not None:
+        frame_type = "message_update" if updated else "message"
+        await hub.broadcast({"type": frame_type, "data": message})
+
+    if run_cleanup and not updated:
+        try:
+            deleted = await cleanup_expired(db, settings.retention_days)
+            if deleted:
+                logger.info("cleanup removed %d message(s) after notify", deleted)
+        except Exception:  # pragma: no cover - cleanup must never fail a push
+            logger.exception("post-notify cleanup failed")
+
+    return PushResult(
+        id=message_id,
+        seq=seq,
+        created_at=created_at,
+        updated_at=now,
+        updated=updated,
+        message=message,
+    )

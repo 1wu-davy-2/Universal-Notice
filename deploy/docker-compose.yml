@@ -1,0 +1,59 @@
+# ============================================================================
+# 万能通知 Universal Notice · Docker Compose 部署
+#
+# 在「仓库根目录」执行（注意 --env-file 也要在仓库根）：
+#   cp .env.example .env && vi .env         # 改 UNOTIFY_DOMAIN 和 UNOTIFY_ADMIN_PASSWORD
+#   docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
+#   docker compose --env-file .env -f deploy/docker-compose.yml logs server | grep "INITIAL ADMIN PASSWORD"
+#
+# 结构：
+#   server  自建镜像（deploy/../Dockerfile，构建上下文 = 仓库根）监听容器内 8080，只 expose 不映射到宿主机；
+#           数据落命名卷 unotify-data（容器内 /data，含 SQLite unotify.db 与 WAL 文件）。
+#   caddy   caddy:2-alpine，监听 80/443（含 443/udp 给 HTTP/3），自动申请/续期 HTTPS 证书，反代到 server:8080。
+# 域名未解析到本机或 80/443 未放行时 Caddy 会反复重试证书，server 日志不受影响。
+# ============================================================================
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: universal-notice:latest
+    restart: unless-stopped
+    environment:
+      UNOTIFY_DOMAIN: ${UNOTIFY_DOMAIN:-notice.example.com}
+      UNOTIFY_ADMIN_USERNAME: ${UNOTIFY_ADMIN_USERNAME:-admin}
+      UNOTIFY_ADMIN_PASSWORD: ${UNOTIFY_ADMIN_PASSWORD:-}
+      UNOTIFY_RETENTION_DAYS: ${UNOTIFY_RETENTION_DAYS:-30}
+      UNOTIFY_RATE_LIMIT_PER_MIN: ${UNOTIFY_RATE_LIMIT_PER_MIN:-60}
+      UNOTIFY_MAX_BODY_BYTES: ${UNOTIFY_MAX_BODY_BYTES:-65536}
+      UNOTIFY_CORS_ORIGINS: ${UNOTIFY_CORS_ORIGINS:-*}
+      UNOTIFY_PUBLIC_BASE_URL: ${UNOTIFY_PUBLIC_BASE_URL:-}
+    volumes:
+      - unotify-data:/data
+    expose:
+      - "8080"
+    # 如果只想本机 curl 调试、不经 Caddy，可取消注释下面两行（会占用宿主 8080）
+    # ports:
+    #   - "127.0.0.1:8080:8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      # :? 表示 .env 里必须设置 UNOTIFY_DOMAIN，否则直接报错退出，避免用错域名申请证书
+      UNOTIFY_DOMAIN: ${UNOTIFY_DOMAIN:?请先在 .env 设置 UNOTIFY_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  unotify-data:
+  caddy-data:
+  caddy-config:

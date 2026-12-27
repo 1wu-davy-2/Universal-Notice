@@ -2,7 +2,7 @@
 
 自托管的「万能通知」：把你所有 Web 服务（邮箱验证码、Bot 生成的 API Key、AI 日报/周报、监控告警……）的通知，统一推送到一台小米手机（澎湃 OS）的原生 App 上；支持 **纯文本 / Markdown / HTML / 代码块** 推送，通知栏可 **一键复制验证码或 Key**。
 
-> 当前阶段：**调研 + 架构冻结 + WorkBuddy 任务包已就绪**。代码由 4 个 WorkBuddy 任务并行产出，MainAgent 负责验收与推送 GitHub。
+> 当前阶段：**服务端 / SDK / 连接器 / 控制台 / Android App 已交付**，验收通过后由 MainAgent 统一 commit + push 到 GitHub。
 
 ## 核心特性（v1 目标）
 
@@ -17,8 +17,8 @@
 ## 仓库结构
 
 ```
-docs/       01 调研报告 · 02 架构与接口契约 · 06 验收清单 · 07 WorkBuddy 任务分配
-            （03 部署指南 · 04 接入指南 · 05 澎湃OS 设置指南 由任务 04 产出）
+docs/       01 调研报告 · 02 架构与接口契约 · 03 部署指南 · 04 接入指南 ·
+            05 澎湃OS 设置指南 · 06 验收清单 · 07 WorkBuddy 任务分配
 contracts/  openapi.json · ws-protocol.md          # 冻结契约，所有端以它为准
 server/     FastAPI + SQLite + WebSocket（任务 01）
 android/    Kotlin + Compose App（任务 02）
@@ -43,6 +43,9 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 |---|---|
 | [01-调研报告](docs/01-调研报告.md) | 澎湃 OS 约束、现成方案对比、选型与风险 |
 | [02-架构与接口契约](docs/02-架构与接口契约.md) | 数据模型、REST/WS 契约、Android 行为、环境变量、目录边界 |
+| [03-部署指南](docs/03-部署指南.md) | Docker Compose / 裸机 systemd 部署、反代、备份恢复、排错 |
+| [04-接入指南](docs/04-接入指南.md) | 推送字段、SDK/CLI、curl/Node/Go 示例、ntfy 兼容、连接器接入 |
+| [05-小米澎湃OS设置指南](docs/05-小米澎湃OS设置指南.md) | HyperOS 自启动、后台锁定、通知与锁屏保活设置 |
 | [06-验收清单](docs/06-验收清单.md) | 逐任务可执行的验收命令与通过标准 |
 | [07-WorkBuddy任务分配](docs/07-WorkBuddy任务分配.md) | 任务拆分、并发边界、直接调用 WorkBuddy CLI 的结论 |
 | [workbuddy/README](workbuddy/README.md) | 复制即用的 4 段提示词 |

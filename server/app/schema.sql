@@ -1,0 +1,62 @@
+-- Universal Notice schema (contract §2). Keep statements in sync with docs/02-架构与接口契约.md.
+
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,           -- pbkdf2_sha256$<iterations>$<salt_b64>$<hash_b64>（标准库 hashlib.pbkdf2_hmac，20 万次）
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash   TEXT NOT NULL UNIQUE,
+  token_prefix TEXT NOT NULL,            -- 前 10 位，仅用于展示
+  device_name  TEXT NOT NULL DEFAULT '',
+  created_at   TEXT NOT NULL,
+  last_seen_at TEXT,
+  revoked_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sources (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug             TEXT NOT NULL UNIQUE, -- ^[a-z0-9][a-z0-9-]{0,31}$
+  name             TEXT NOT NULL,
+  icon             TEXT NOT NULL DEFAULT '🔔',  -- emoji，≤ 8 字符
+  color            TEXT NOT NULL DEFAULT '#3B82F6', -- #RRGGBB
+  default_priority INTEGER NOT NULL DEFAULT 3,
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  token_hash       TEXT NOT NULL UNIQUE, -- sha256(token) hex
+  token_prefix     TEXT NOT NULL,
+  created_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  id           TEXT NOT NULL UNIQUE,      -- ULID
+  source_id    INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  title        TEXT NOT NULL DEFAULT '',
+  body         TEXT NOT NULL DEFAULT '',  -- html 已清洗后存储
+  format       TEXT NOT NULL DEFAULT 'text' CHECK(format IN ('text','markdown','html','code')),
+  priority     INTEGER NOT NULL DEFAULT 3 CHECK(priority BETWEEN 1 AND 5),
+  tags_json    TEXT NOT NULL DEFAULT '[]',
+  actions_json TEXT NOT NULL DEFAULT '[]',
+  click_url    TEXT,
+  code         TEXT,                      -- 验证码/Key 原值（可选）
+  dedup_key    TEXT,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  expires_at   TEXT,
+  read_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_messages_source ON messages(source_id, seq DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_dedup ON messages(source_id, dedup_key);
+CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
+
+CREATE TABLE IF NOT EXISTS pairing_codes (
+  code_hash  TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  used_at    TEXT,
+  attempts   INTEGER NOT NULL DEFAULT 0
+);

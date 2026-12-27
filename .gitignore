@@ -42,3 +42,6 @@ Thumbs.db
 *.iml
 # --- IDE (OpenIdea) ---
 .openidea/
+
+# --- WorkBuddy local memory ---
+.workbuddy/

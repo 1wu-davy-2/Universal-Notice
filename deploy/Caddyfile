@@ -1,0 +1,7 @@
+# 万能通知 Universal Notice · Caddy 反向代理配置
+# 挂载到 caddy 容器的 /etc/caddy/Caddyfile（见 deploy/docker-compose.yml）
+# {$UNOTIFY_DOMAIN} 由 compose 的 environment 注入；Caddy 自动申请并续期 Let's Encrypt 证书（需 80/443 可达且域名已解析到本机）。
+{$UNOTIFY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy server:8080
+}

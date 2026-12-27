@@ -1,0 +1,141 @@
+/**
+ * 与 contracts/openapi.json 及 docs/02-架构与接口契约.md（§3）对齐的类型定义。
+ * 所有时间字段均为 ISO-8601 UTC 字符串（带 Z）。
+ */
+
+export type MessageFormat = 'text' | 'markdown' | 'html' | 'code';
+
+export type PriorityName = 'min' | 'low' | 'default' | 'high' | 'urgent';
+
+export interface User {
+  id: number;
+  username: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  user: User;
+}
+
+export interface Me {
+  id: number;
+  username: string;
+  server_version: string;
+  ws_path: string;
+}
+
+export interface PairingCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface Source {
+  id: number;
+  slug: string;
+  name: string;
+  icon: string;
+  color: string;
+  default_priority: number;
+  enabled: boolean;
+  token_prefix: string;
+  created_at: string;
+}
+
+export interface SourceList {
+  items: Source[];
+}
+
+export interface SourceWithToken {
+  source: Source;
+  token: string;
+}
+
+export interface RotateTokenResponse {
+  token: string;
+  token_prefix: string;
+}
+
+export interface SourceCreateRequest {
+  name: string;
+  slug?: string;
+  icon?: string;
+  color?: string;
+  default_priority?: PriorityName | number;
+}
+
+export interface SourceUpdateRequest {
+  name?: string;
+  icon?: string;
+  color?: string;
+  default_priority?: PriorityName | number;
+  enabled?: boolean;
+}
+
+export interface Action {
+  type: 'copy' | 'open';
+  label: string;
+  value: string;
+}
+
+export interface MessageSource {
+  id: number;
+  slug: string;
+  name: string;
+  icon: string;
+  color: string;
+}
+
+export interface Message {
+  id: string;
+  seq: number;
+  source: MessageSource;
+  title: string;
+  body: string;
+  format: MessageFormat;
+  priority: number;
+  tags: string[];
+  actions: Action[];
+  click_url: string | null;
+  code: string | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string | null;
+  read_at: string | null;
+}
+
+export interface MessageList {
+  items: Message[];
+  has_more: boolean;
+  latest_seq: number;
+}
+
+/** GET /api/v1/messages 查询参数（unread=1 表示仅未读） */
+export interface MessageQuery {
+  limit?: number;
+  before_seq?: number;
+  after_seq?: number;
+  source_id?: number;
+  unread?: 1;
+  q?: string;
+}
+
+export interface ReadState {
+  id: string;
+  read_at: string | null;
+}
+
+export interface ReadAllRequest {
+  source_id?: number;
+}
+
+export interface ReadAllResponse {
+  updated: number;
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    details?: Record<string, unknown>;
+  };
+}

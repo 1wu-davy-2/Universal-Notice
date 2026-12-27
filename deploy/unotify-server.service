@@ -1,0 +1,43 @@
+# 万能通知 Universal Notice · 裸机 systemd 单元（不用 Docker 时）
+#
+# 安装步骤（详见 docs/03-部署指南.md §3）：
+#   1) 代码放到 /opt/unotify（git clone 或 rsync），Python 3.11+ 建虚拟环境：
+#        python3 -m venv /opt/unotify/.venv
+#        /opt/unotify/.venv/bin/pip install -U pip
+#        /opt/unotify/.venv/bin/pip install /opt/unotify/server
+#   2) 构建控制台并拷贝到静态目录：
+#        cd /opt/unotify/console && npm ci && npm run build
+#        mkdir -p /opt/unotify/server/app/static && cp -r dist/* /opt/unotify/server/app/static/
+#   3) 创建专用用户与数据目录（/data 不要放到能被公网访问的位置）：
+#        sudo useradd --system --home /opt/unotify --shell /usr/sbin/nologin unotify
+#        sudo mkdir -p /var/lib/unotify && sudo chown -R unotify:unotify /var/lib/unotify /opt/unotify
+#   4) 环境变量：sudo cp deploy/unotify.env.example /etc/unotify.env && sudo chmod 600 /etc/unotify.env && edit
+#        （必须有 UNOTIFY_DATA_DIR=/var/lib/unotify；可选 UNOTIFY_ADMIN_PASSWORD 等）
+#   5) sudo cp deploy/unotify-server.service /etc/systemd/system/
+#      sudo systemctl daemon-reload && sudo systemctl enable --now unotify-server
+#      sudo journalctl -u unotify-server -f
+#   6) 前面用 Caddy/Nginx 反代到 127.0.0.1:8080 并配 HTTPS（片段见 docs/03-部署指南.md §3.3）
+#
+[Unit]
+Description=Universal Notice server (uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=unotify
+Group=unotify
+WorkingDirectory=/opt/unotify/server
+EnvironmentFile=/etc/unotify.env
+ExecStart=/opt/unotify/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080 --proxy-headers --forwarded-allow-ips=*
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/unotify
+
+[Install]
+WantedBy=multi-user.target

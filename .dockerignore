@@ -1,0 +1,37 @@
+# 构建上下文是仓库根；下面这些不需要进镜像（也避免本机 data/*.db、node_modules 拖慢构建）
+.git
+.github
+.idea
+.vscode
+.openidea
+android
+data
+workbuddy
+docs
+contracts
+sdk
+connectors
+deploy
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.venv
+**/venv
+**/*.egg-info
+**/node_modules
+**/dist
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/*.sqlite3
+**/.env
+.env
+.env.*
+*.md
+**/*.md
+# 例外（构建必需）：server/pyproject.toml 里有 readme = "README.md"，
+# 若 server/README.md 被 .dockerignore 排除，镜像内 `pip install --no-cache-dir .` 会因找不到 readme 而失败。
+!server/README.md
+# 说明：不要排除 console/package-lock.json（npm ci 需要）、server/pyproject.toml（pip install . 需要）、
+#      server/app/schema.sql 与 server/app/static/.gitkeep（package-data）—— 它们都不匹配上面的规则。
+#      console/package.json、console/package-lock.json、console/src/**、console/index.html 等同样保留。
