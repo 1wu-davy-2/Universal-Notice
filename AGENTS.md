@@ -92,7 +92,7 @@ docker run -d --name unotify \
 | `UNOTIFY_STATIC_DIR` | `app/static` | 控制台静态产物目录（不存在时 `/` 返回 JSON 提示） |
 | `UNOTIFY_CORS_ORIGINS` | `*` | 允许跨域来源，逗号分隔 |
 | `UNOTIFY_PUBLIC_BASE_URL` | 空 | 仅供文档/示例展示，如 `https://notice.example.com` |
-| `UNOTIFY_SCHEDULER_INTERVAL_SECONDS` | `1` | 预留：后台调度/清理循环间隔（秒）；实际读取项以服务端 `config.py` 为准 |
+| `UNOTIFY_SCHEDULER_INTERVAL_SECONDS` | `1` | 定时提醒调度器扫描间隔（秒，最小 0.1）：到点消息在该间隔内被释放并广播 |
 
 ---
 
