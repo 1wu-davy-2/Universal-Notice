@@ -21,9 +21,14 @@ object CodeExtractor {
         "verification\\s+code|verify\\s+code|security\\s+code|login\\s+code|one[- ]time\\s+code|" +
             "otp|passcode|\\bpin\\b|\\bcode\\b"
 
-    /** 关键词 + 邻近（≤12 个非字母数字字符）的 4–8 位数字或字母数字组合。 */
+    /** 关键词与编码之间的连接符：空白 / 冒号等标点 / 常见英文连接词（is、are、was…）。 */
+    private const val CONNECTORS =
+        "(?:\\s|[:：=是为\\-/]|\\b(?:is|are|was|were|be|equals?)\\b){0,12}"
+
+    /** 关键词 + 邻近连接符（≤12 个连接单元）的 4–8 位数字或含数字的字母数字组合。 */
     private val KEYWORD_CODE = Regex(
-        "(?:$CHINESE_KEYWORDS|$ENGLISH_KEYWORDS)[^A-Za-z0-9]{0,12}([0-9]{4,8}|[A-Za-z0-9]{4,8})",
+        "(?:$CHINESE_KEYWORDS|$ENGLISH_KEYWORDS)$CONNECTORS" +
+            "([0-9]{4,8}|(?=[A-Za-z0-9]{0,7}\\d)[A-Za-z0-9]{4,8})(?![A-Za-z0-9])",
         RegexOption.IGNORE_CASE
     )
 
