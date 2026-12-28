@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .svg import validate_icon_svg
 from .timeutils import HHMM_RE
 
 PRIORITY_NAMES: dict[str, int] = {"min": 1, "low": 2, "default": 3, "high": 4, "urgent": 5}
@@ -89,6 +90,7 @@ class SourceOut(BaseModel):
     slug: str
     name: str
     icon: str
+    icon_svg: str | None = None
     color: str
     default_priority: int = Field(ge=1, le=5)
     enabled: bool
@@ -103,7 +105,8 @@ class SourceListOut(BaseModel):
 class SourceCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,31}$")
-    icon: str = Field(default="🔔", max_length=8)
+    icon: str = Field(default="📣", max_length=8)
+    icon_svg: str | None = Field(default=None, max_length=4096)
     color: str = Field(default="#3B82F6", pattern=r"^#[0-9A-Fa-f]{6}$")
     default_priority: int = 3
 
@@ -121,10 +124,21 @@ class SourceCreateRequest(BaseModel):
             raise ValueError("icon must not be empty")
         return value
 
+    @field_validator("icon_svg")
+    @classmethod
+    def _check_icon_svg(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            return None
+        return validate_icon_svg(stripped)
+
 
 class SourceUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=40)
     icon: str | None = Field(default=None, max_length=8)
+    icon_svg: str | None = Field(default=None, max_length=4096)
     color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     default_priority: int | None = None
     enabled: bool | None = None
@@ -142,6 +156,16 @@ class SourceUpdateRequest(BaseModel):
         if value is not None and not value:
             raise ValueError("icon must not be empty")
         return value
+
+    @field_validator("icon_svg")
+    @classmethod
+    def _check_icon_svg(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            return None
+        return validate_icon_svg(stripped)
 
 
 class SourceWithToken(BaseModel):
@@ -218,6 +242,9 @@ class NotifyRequest(BaseModel):
     click_url: str | None = Field(default=None, max_length=2048)
     dedup_key: str | None = Field(default=None, max_length=64)
     source: str | None = Field(default=None, max_length=32)
+    source_name: str | None = Field(default=None, max_length=40)
+    source_icon_svg: str | None = Field(default=None, max_length=4096)
+    source_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     ttl_seconds: int | None = Field(default=None, ge=60, le=2_592_000)
     remind_at: str | None = None
     remind_after_seconds: int | None = Field(default=None, ge=1, le=2_592_000)
@@ -236,6 +263,33 @@ class NotifyRequest(BaseModel):
         if value is not None and not is_http_url(value):
             raise ValueError("click_url must be an http/https URL")
         return value
+
+    @field_validator("source_name")
+    @classmethod
+    def _normalize_source_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
+
+    @field_validator("source_color", mode="before")
+    @classmethod
+    def _normalize_source_color(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("source_icon_svg")
+    @classmethod
+    def _check_source_icon_svg(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        if not stripped:
+            return None
+        return validate_icon_svg(stripped)
 
     @field_validator("remind_time")
     @classmethod
@@ -297,6 +351,7 @@ class MessageSource(BaseModel):
     slug: str
     name: str
     icon: str
+    icon_svg: str | None = None
     color: str
 
 

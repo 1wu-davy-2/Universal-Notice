@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS sources (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   slug             TEXT NOT NULL UNIQUE, -- ^[a-z0-9][a-z0-9-]{0,31}$
   name             TEXT NOT NULL,
-  icon             TEXT NOT NULL DEFAULT '🔔',  -- emoji，≤ 8 字符
+  icon             TEXT NOT NULL DEFAULT '📣',  -- emoji，≤ 8 字符
+  icon_svg         TEXT,                  -- 可选安全 SVG 图标（v4，≤4096 字符）
   color            TEXT NOT NULL DEFAULT '#3B82F6', -- #RRGGBB
   default_priority INTEGER NOT NULL DEFAULT 3,
   enabled          INTEGER NOT NULL DEFAULT 1,
@@ -44,6 +45,9 @@ CREATE TABLE IF NOT EXISTS messages (
   click_url    TEXT,
   code         TEXT,                      -- 验证码/Key 原值（可选）
   dedup_key    TEXT,
+  source_name       TEXT,                 -- v4：推送级展示名覆盖（不改 sources 表）
+  source_icon_svg   TEXT,                 -- v4：推送级 SVG 图标覆盖
+  source_color      TEXT,                 -- v4：推送级颜色覆盖
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   expires_at   TEXT,

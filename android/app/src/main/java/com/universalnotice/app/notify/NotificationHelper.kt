@@ -20,8 +20,10 @@ import com.universalnotice.app.data.AppJson
 import com.universalnotice.app.data.MessageDto
 import com.universalnotice.app.data.MessageSourceDto
 import com.universalnotice.app.service.NoticeService
+import com.universalnotice.app.util.DndBypass
 import com.universalnotice.app.util.NotifyIds
 import com.universalnotice.app.util.PlainText
+import com.universalnotice.app.util.SystemSettings
 import com.universalnotice.app.util.isHttpUrl
 import com.universalnotice.app.util.nowIso
 import com.universalnotice.app.util.parseIsoMillis
@@ -85,6 +87,43 @@ object NotificationHelper {
             nm.createNotificationChannel(conn)
         } catch (e: Exception) {
             Log.w(TAG, "ensureChannels failed: ${e.message}")
+        }
+    }
+
+    /**
+     * 按放行范围更新四个消息渠道的「绕过勿扰（bypassDnd）」与锁屏可见性。
+     *
+     * - 先 [ensureChannels]；未获得勿扰豁免权限时直接返回 false，不改动任何渠道；
+     * - 有权限时对 low / default / high / urgent 逐一：`setBypassDnd(include)` +
+     *   `VISIBILITY_PUBLIC`，再 `createNotificationChannel` 写回系统；
+     * - 全程 try/catch，异常返回 false，不抛到 UI。
+     *
+     * @return true 表示已按当前模式写入渠道；false 表示未授权 / 系统版本不足 / 写入失败。
+     */
+    fun applyDndBypass(context: Context, mode: String): Boolean {
+        ensureChannels(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return try {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+            if (!SystemSettings.isNotificationPolicyAccessGranted(context)) return false
+            val include = DndBypass.channelsFor(mode).toSet()
+            val defs = listOf<Triple<String, String, Int>>(
+                Triple(CHANNEL_LOW, "低优先级通知", NotificationManager.IMPORTANCE_LOW),
+                Triple(CHANNEL_DEFAULT, "普通通知", NotificationManager.IMPORTANCE_DEFAULT),
+                Triple(CHANNEL_HIGH, "高优先级通知", NotificationManager.IMPORTANCE_HIGH),
+                Triple(CHANNEL_URGENT, "紧急通知", NotificationManager.IMPORTANCE_HIGH)
+            )
+            defs.forEach { (id, name, importance) ->
+                val channel = nm.getNotificationChannel(id)
+                    ?: NotificationChannel(id, name, importance)
+                channel.setBypassDnd(id in include)
+                channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                nm.createNotificationChannel(channel)
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "applyDndBypass failed: ${e.message}")
+            false
         }
     }
 
@@ -182,7 +221,7 @@ object NotificationHelper {
 
         try {
             val source = msg.source ?: MessageSourceDto()
-            val icon = source.icon.ifBlank { "🔔" }
+            val icon = source.icon.ifBlank { "📣" }
             val sourceName = source.name.ifBlank { "通知" }
             val title = icon + " " + sourceName + if (msg.title.isNotBlank()) " · ${msg.title}" else ""
 

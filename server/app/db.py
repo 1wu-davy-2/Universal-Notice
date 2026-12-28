@@ -9,7 +9,7 @@ from typing import Any, Sequence
 
 import aiosqlite
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -43,6 +43,8 @@ async def _migrate(conn: aiosqlite.Connection) -> None:
     v1 -> v2: add ``messages.notify_at`` / ``messages.notified_at`` and backfill
     existing rows so old messages still appear as delivered.
     v2 -> v3: add ``api_keys`` table (long-lived push API keys).
+    v3 -> v4: add ``sources.icon_svg`` and the per-message source override columns
+    ``messages.source_name`` / ``messages.source_icon_svg`` / ``messages.source_color``.
     """
     cur = await conn.execute("PRAGMA user_version")
     try:
@@ -79,7 +81,17 @@ async def _migrate(conn: aiosqlite.Connection) -> None:
             )"""
         )
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id)")
-        await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        await conn.execute("PRAGMA user_version = 3")
+
+    if version < 4:
+        source_columns = await _table_columns(conn, "sources")
+        if "icon_svg" not in source_columns:
+            await conn.execute("ALTER TABLE sources ADD COLUMN icon_svg TEXT")
+        message_columns = await _table_columns(conn, "messages")
+        for column in ("source_name", "source_icon_svg", "source_color"):
+            if column not in message_columns:
+                await conn.execute(f"ALTER TABLE messages ADD COLUMN {column} TEXT")
+        await conn.execute("PRAGMA user_version = 4")
 
 
 class Database:

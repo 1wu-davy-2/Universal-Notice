@@ -1,5 +1,6 @@
 package com.universalnotice.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,7 +47,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.universalnotice.app.notify.NotificationHelper
 import com.universalnotice.app.service.ConnState
+import com.universalnotice.app.util.DndBypass
 import com.universalnotice.app.util.SystemSettings
 import com.universalnotice.app.util.SystemSettingsLabels
 import com.universalnotice.app.util.formatMillisLocal
@@ -64,6 +68,7 @@ fun SettingsScreen(
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val connState by vm.connState.collectAsStateWithLifecycle()
     val lastFrameAt by vm.lastFrameAt.collectAsStateWithLifecycle()
+    val dndBypassMode by vm.dndBypassMode.collectAsStateWithLifecycle()
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -77,9 +82,12 @@ fun SettingsScreen(
         batteryIgnoring = SystemSettings.isIgnoringBatteryOptimizations(context)
     }
 
-    // 从系统设置页返回时刷新状态（ON_RESUME，纯副作用）
+    // 从系统设置页返回时刷新状态（ON_RESUME，纯副作用）；已授权则按当前模式重新应用放行规则
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         refreshSystemSettings()
+        if (dndGranted) {
+            NotificationHelper.applyDndBypass(context, dndBypassMode)
+        }
     }
 
     Scaffold(
@@ -160,12 +168,17 @@ fun SettingsScreen(
 
             QuietHoursSection(vm)
 
-            SystemSettingsSection(
+            DndBypassSection(
+                vm = vm,
                 notifEnabled = notifEnabled,
                 dndGranted = dndGranted,
+                onOpenPolicyAccess = { SystemSettings.openNotificationPolicyAccessSettings(context) }
+            )
+
+            SystemSettingsSection(
+                notifEnabled = notifEnabled,
                 batteryIgnoring = batteryIgnoring,
                 onOpenNotificationSettings = { SystemSettings.openAppNotificationSettings(context) },
-                onOpenPolicyAccess = { SystemSettings.openNotificationPolicyAccessSettings(context) },
                 onOpenUrgentChannel = { SystemSettings.openUrgentChannelSettings(context) },
                 onRequestIgnoreBattery = { SystemSettings.requestIgnoreBatteryOptimizations(context) }
             )
@@ -362,16 +375,77 @@ private fun QuietHoursSection(vm: AppViewModel) {
 }
 
 @Composable
-private fun SystemSettingsSection(
+private fun DndBypassSection(
+    vm: AppViewModel,
     notifEnabled: Boolean,
     dndGranted: Boolean,
+    onOpenPolicyAccess: () -> Unit
+) {
+    val mode by vm.dndBypassMode.collectAsStateWithLifecycle()
+
+    SectionTitle("系统勿扰放行")
+
+    SettingEntryRow(
+        title = "系统勿扰豁免权限",
+        state = SystemSettingsLabels.dndLabel(dndGranted),
+        hint = "开启后，夜间系统勿扰模式下本应用可按下方范围弹出通知",
+        actionLabel = "去开启",
+        onClick = onOpenPolicyAccess
+    )
+
+    Spacer(Modifier.height(4.dp))
+    val candidates = listOf(DndBypass.MODE_URGENT, DndBypass.MODE_HIGH, DndBypass.MODE_ALL)
+    candidates.forEach { candidate ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.setDndBypassMode(candidate) }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = mode == candidate,
+                onClick = { vm.setDndBypassMode(candidate) }
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = DndBypass.modeLabel(candidate),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = DndBypass.modeHint(candidate),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (!dndGranted || !notifEnabled) {
+        val reason = when {
+            !dndGranted && !notifEnabled -> "请先开启系统勿扰豁免权限与通知权限"
+            !dndGranted -> "请先开启系统勿扰豁免权限"
+            else -> "请先开启通知权限"
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "已选择，但尚未生效：$reason",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@Composable
+private fun SystemSettingsSection(
+    notifEnabled: Boolean,
     batteryIgnoring: Boolean,
     onOpenNotificationSettings: () -> Unit,
-    onOpenPolicyAccess: () -> Unit,
     onOpenUrgentChannel: () -> Unit,
     onRequestIgnoreBattery: () -> Unit
 ) {
-    SectionTitle("系统设置与勿扰豁免")
+    SectionTitle("系统设置与通知渠道")
 
     SettingEntryRow(
         title = "通知权限",
@@ -379,13 +453,6 @@ private fun SystemSettingsSection(
         hint = "关闭后本应用不会在通知栏弹出消息",
         actionLabel = "去设置",
         onClick = onOpenNotificationSettings
-    )
-    SettingEntryRow(
-        title = "勿扰模式豁免",
-        state = SystemSettingsLabels.dndLabel(dndGranted),
-        hint = "开启后紧急通知（urgent）可在勿扰模式下弹出",
-        actionLabel = "去设置",
-        onClick = onOpenPolicyAccess
     )
     SettingEntryRow(
         title = "紧急通知渠道",

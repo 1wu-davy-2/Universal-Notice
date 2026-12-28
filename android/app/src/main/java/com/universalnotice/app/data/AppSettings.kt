@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.universalnotice.app.util.DndBypass
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -22,7 +23,8 @@ data class AppPrefs(
     val lastSeq: Long = 0L,
     val keepAlive: Boolean = true,
     val deviceName: String = "",
-    val username: String = ""
+    val username: String = "",
+    val dndBypassMode: String = DndBypass.DEFAULT_MODE
 ) {
     val loggedIn: Boolean get() = token.isNotEmpty() && serverUrl.isNotEmpty()
 }
@@ -42,7 +44,8 @@ class AppSettings(context: Context) {
             lastSeq = p[K_LAST_SEQ] ?: 0L,
             keepAlive = p[K_KEEP_ALIVE] ?: true,
             deviceName = p[K_DEVICE_NAME] ?: "",
-            username = p[K_USERNAME] ?: ""
+            username = p[K_USERNAME] ?: "",
+            dndBypassMode = DndBypass.normalizeMode(p[K_DND_BYPASS_MODE])
         )
     }
 
@@ -78,6 +81,12 @@ class AppSettings(context: Context) {
         ds.edit { it[K_DEVICE_NAME] = name }
     }
 
+    /** 保存勿扰放行范围（归一化后落库）。 */
+    suspend fun setDndBypassMode(mode: String) {
+        val normalized = DndBypass.normalizeMode(mode)
+        ds.edit { it[K_DND_BYPASS_MODE] = normalized }
+    }
+
     /** 退出登录：清 token / username / last_seq / device_name，保留 server_url 与 keep_alive 方便再次登录。 */
     suspend fun clearLogin() {
         ds.edit { p ->
@@ -95,5 +104,6 @@ class AppSettings(context: Context) {
         private val K_KEEP_ALIVE = booleanPreferencesKey("keep_alive")
         private val K_DEVICE_NAME = stringPreferencesKey("device_name")
         private val K_USERNAME = stringPreferencesKey("username")
+        private val K_DND_BYPASS_MODE = stringPreferencesKey("dnd_bypass_mode")
     }
 }

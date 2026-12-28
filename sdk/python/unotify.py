@@ -16,10 +16,13 @@
   （``--help`` 查看完整中文说明）
 
 环境变量：
-  UNOTIFY_URL      服务地址，如 https://notice.example.com 或 http://127.0.0.1:8080
-  UNOTIFY_TOKEN    来源 Token（控制台「来源」页创建来源时只显示一次，uns_ 开头）
-  UNOTIFY_API_KEY  长期推送 API Key（控制台「API Key」页创建，unk_ 开头）；与 UNOTIFY_TOKEN 互斥
-  UNOTIFY_SOURCE   可选：推送归属来源 slug（仅 API Key 推送有效）
+  UNOTIFY_URL          服务地址，如 https://notice.example.com 或 http://127.0.0.1:8080
+  UNOTIFY_TOKEN        来源 Token（控制台「来源」页创建来源时只显示一次，uns_ 开头）
+  UNOTIFY_API_KEY      长期推送 API Key（控制台「API Key」页创建，unk_ 开头）；与 UNOTIFY_TOKEN 互斥
+  UNOTIFY_SOURCE       可选：推送归属来源 slug（仅 API Key 推送有效）
+  UNOTIFY_SOURCE_NAME  可选：本条消息覆盖展示的服务名称
+  UNOTIFY_SOURCE_ICON_SVG 可选：本条消息覆盖展示的 SVG 图标源码（≤4096 字符）
+  UNOTIFY_SOURCE_COLOR 可选：本条消息覆盖展示的来源颜色（#RRGGBB）
   命令行 --url / --token / --api-key / --source 优先于环境变量。
 """
 
@@ -33,7 +36,7 @@ import sys
 import urllib.error
 import urllib.request
 
-__version__ = "1.2.0"
+__version__ = "1.4.0"
 __all__ = ["UnotifyClient", "UnotifyError", "PRIORITY_NAMES", "main"]
 
 DEFAULT_TIMEOUT = 15  # 秒
@@ -107,23 +110,33 @@ def _parse_error_body(status, raw):
 class UnotifyClient(object):
     """万能通知客户端（来源 Token 或长期 API Key 维度：只能推送与自检，不能读写收件箱）。"""
 
-    def __init__(self, base_url, token=None, *, api_key=None, source=None, timeout=DEFAULT_TIMEOUT):
+    def __init__(self, base_url, token=None, *, api_key=None, source=None,
+                 source_name=None, source_icon_svg=None, source_color=None,
+                 timeout=DEFAULT_TIMEOUT):
         self.base_url = _normalize_base_url(base_url)
         self.token = (token or "").strip()
         self.api_key = (api_key or "").strip()
         self.source = (source or "").strip() or None
+        # 推送级来源展示覆盖（仅覆盖本条消息，不修改 sources 表）；None = 不写入 payload
+        self.source_name = source_name
+        self.source_icon_svg = source_icon_svg
+        self.source_color = source_color
         self.timeout = timeout
         if self.token and self.api_key:
             raise ValueError("来源 Token 与 API Key 不能同时提供：请二选一")
 
     @classmethod
     def from_env(cls, timeout=DEFAULT_TIMEOUT):
-        """从环境变量 UNOTIFY_URL / UNOTIFY_TOKEN / UNOTIFY_API_KEY / UNOTIFY_SOURCE 构造客户端。"""
+        """从环境变量 UNOTIFY_URL / UNOTIFY_TOKEN / UNOTIFY_API_KEY / UNOTIFY_SOURCE /
+        UNOTIFY_SOURCE_NAME / UNOTIFY_SOURCE_ICON_SVG / UNOTIFY_SOURCE_COLOR 构造客户端。"""
         return cls(
             os.environ.get("UNOTIFY_URL", ""),
             token=os.environ.get("UNOTIFY_TOKEN", ""),
             api_key=os.environ.get("UNOTIFY_API_KEY", ""),
             source=os.environ.get("UNOTIFY_SOURCE", ""),
+            source_name=os.environ.get("UNOTIFY_SOURCE_NAME") or None,
+            source_icon_svg=os.environ.get("UNOTIFY_SOURCE_ICON_SVG") or None,
+            source_color=os.environ.get("UNOTIFY_SOURCE_COLOR") or None,
             timeout=timeout,
         )
 
@@ -176,8 +189,11 @@ class UnotifyClient(object):
         """推送一条通知，返回服务端 JSON：{"id","seq","created_at","updated_at","updated"}。
 
         可传字段（与契约 POST /api/v1/notify 一致，值为 None 的字段会被忽略）：
-          title, body, format, priority, tags, code, actions, click_url, dedup_key, ttl_seconds
+          title, body, format, priority, tags, code, actions, click_url, dedup_key,
+          ttl_seconds, source_name, source_icon_svg, source_color
         便捷别名：click -> click_url，ttl -> ttl_seconds。
+        构造客户端时传入的 source_name / source_icon_svg / source_color 作为默认值，
+        被本方法显式传入的同名字段覆盖。
         """
         payload = {}
         for key, value in fields.items():
@@ -190,6 +206,14 @@ class UnotifyClient(object):
             payload.setdefault("ttl_seconds", payload.pop("ttl"))
         if self.source:
             payload.setdefault("source", self.source)
+        for attr, field in (
+            ("source_name", "source_name"),
+            ("source_icon_svg", "source_icon_svg"),
+            ("source_color", "source_color"),
+        ):
+            value = getattr(self, attr)
+            if value is not None:
+                payload.setdefault(field, value)
         if not payload.get("title") and not payload.get("body"):
             raise ValueError("title 与 body 至少提供一个非空字段")
         return self._request("POST", NOTIFY_PATH, payload)
@@ -353,6 +377,13 @@ def build_parser():
     parser.add_argument("--token", help="来源 Token（uns_ 开头），覆盖环境变量 UNOTIFY_TOKEN；与 --api-key 互斥")
     parser.add_argument("--api-key", help="长期 API Key（unk_ 开头），覆盖环境变量 UNOTIFY_API_KEY；与 --token 互斥")
     parser.add_argument("--source", help="可选：推送归属来源 slug（仅 API Key 推送有效），覆盖环境变量 UNOTIFY_SOURCE")
+    parser.add_argument("--source-name", help="可选：本条消息覆盖展示的服务名称，覆盖环境变量 UNOTIFY_SOURCE_NAME")
+    parser.add_argument(
+        "--source-icon-svg-file",
+        metavar="PATH",
+        help="可选：读取本地 .svg 文件文本作为本条消息的 source_icon_svg（≤4096 字符）",
+    )
+    parser.add_argument("--source-color", help="可选：本条消息覆盖展示的来源颜色（#RRGGBB），覆盖环境变量 UNOTIFY_SOURCE_COLOR")
     parser.add_argument("--version", action="version", version="unotify.py %s" % __version__)
     sub = parser.add_subparsers(dest="command", metavar="{send,ping,test}", title="子命令")
     sub.required = True
@@ -373,6 +404,14 @@ def build_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     add_conn_args(p_send)
+    p_send.add_argument("--source-name", default=argparse.SUPPRESS, help="本条消息覆盖展示的服务名称（覆盖 UNOTIFY_SOURCE_NAME）")
+    p_send.add_argument(
+        "--source-icon-svg-file",
+        default=argparse.SUPPRESS,
+        metavar="PATH",
+        help="读取本地 .svg 文件文本作为 source_icon_svg（≤4096 字符）",
+    )
+    p_send.add_argument("--source-color", default=argparse.SUPPRESS, help="本条消息覆盖展示的来源颜色 #RRGGBB（覆盖 UNOTIFY_SOURCE_COLOR）")
     p_send.add_argument("--title", help="通知标题（≤120 字符）")
     body_group = p_send.add_mutually_exclusive_group()
     body_group.add_argument("--body", help="通知正文（直接传字符串）")
@@ -517,6 +556,19 @@ def _build_send_payload(args):
     if args.ttl is not None:
         payload["ttl_seconds"] = args.ttl
 
+    source_name = getattr(args, "source_name", None)
+    if source_name:
+        payload["source_name"] = source_name
+    source_color = getattr(args, "source_color", None)
+    if source_color:
+        payload["source_color"] = source_color
+    svg_file = getattr(args, "source_icon_svg_file", None)
+    if svg_file is not None:
+        with open(svg_file, "r", encoding="utf-8", errors="replace") as fp:
+            svg_text = fp.read()
+        if svg_text.strip():
+            payload["source_icon_svg"] = svg_text
+
     remind_present = [
         ("remind_at", args.remind_at),
         ("remind_after_seconds", args.remind_after_seconds),
@@ -545,6 +597,8 @@ def _resolve_client(args):
     token = getattr(args, "token", None) or os.environ.get("UNOTIFY_TOKEN", "")
     api_key = getattr(args, "api_key", None) or os.environ.get("UNOTIFY_API_KEY", "")
     source = getattr(args, "source", None) or os.environ.get("UNOTIFY_SOURCE", "")
+    source_name = getattr(args, "source_name", None) or os.environ.get("UNOTIFY_SOURCE_NAME") or None
+    source_color = getattr(args, "source_color", None) or os.environ.get("UNOTIFY_SOURCE_COLOR") or None
     token = str(token or "").strip()
     api_key = str(api_key or "").strip()
     if not str(url).strip():
@@ -557,7 +611,14 @@ def _resolve_client(args):
         raise ValueError(
             "缺少推送凭证：请用 --token 或 --api-key 传入，或设置环境变量 UNOTIFY_TOKEN / UNOTIFY_API_KEY"
         )
-    return UnotifyClient(url, token=token, api_key=api_key or None, source=source or None)
+    return UnotifyClient(
+        url,
+        token=token,
+        api_key=api_key or None,
+        source=source or None,
+        source_name=source_name,
+        source_color=source_color,
+    )
 
 
 def _print_send_result(resp, as_json):

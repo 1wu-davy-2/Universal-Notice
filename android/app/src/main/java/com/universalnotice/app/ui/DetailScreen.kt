@@ -128,8 +128,15 @@ fun DetailScreen(vm: AppViewModel, messageId: String, onBack: () -> Unit) {
         ) {
             // ---------------- 来源 / 优先级 / 时间
             Row(verticalAlignment = Alignment.CenterVertically) {
+                SourceIcon(
+                    icon = source?.icon,
+                    iconSvg = source?.iconSvg,
+                    color = source?.color,
+                    size = 36.dp
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "${source?.icon ?: "🔔"} ${source?.name ?: "通知"}",
+                    text = source?.name ?: "通知",
                     style = MaterialTheme.typography.labelLarge,
                     color = accent,
                     fontWeight = FontWeight.SemiBold

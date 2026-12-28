@@ -55,7 +55,7 @@ def test_ws_hello_sync_complete_ping_pong_and_errors(tmp_path):
         with client.websocket_connect(WS_PATH, headers=auth_header(token)) as ws:
             assert ws.receive_json() == {
                 "type": "hello",
-                "server_version": "1.2.0",
+                "server_version": "1.4.0",
                 "latest_seq": 0,
                 "ping_interval": 25,
             }
@@ -134,7 +134,8 @@ def test_ws_replays_messages_after_since_seq_in_ascending_order(tmp_path):
                 "id": frames[0]["data"]["source"]["id"],
                 "slug": "mail",
                 "name": "邮件",
-                "icon": "🔔",
+                "icon": "📣",
+                "icon_svg": None,
                 "color": "#3B82F6",
             }
             assert frames[0]["data"]["tags"] == [] and frames[0]["data"]["actions"] == []

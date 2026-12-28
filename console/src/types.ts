@@ -34,6 +34,7 @@ export interface Source {
   slug: string;
   name: string;
   icon: string;
+  icon_svg?: string | null;
   color: string;
   default_priority: number;
   enabled: boolean;
@@ -59,6 +60,7 @@ export interface SourceCreateRequest {
   name: string;
   slug?: string;
   icon?: string;
+  icon_svg?: string | null;
   color?: string;
   default_priority?: PriorityName | number;
 }
@@ -66,6 +68,8 @@ export interface SourceCreateRequest {
 export interface SourceUpdateRequest {
   name?: string;
   icon?: string;
+  /** 省略 = 不改；传空串 "" 或 null = 清空服务端 icon_svg。 */
+  icon_svg?: string | null;
   color?: string;
   default_priority?: PriorityName | number;
   enabled?: boolean;
@@ -105,6 +109,7 @@ export interface MessageSource {
   slug: string;
   name: string;
   icon: string;
+  icon_svg?: string | null;
   color: string;
 }
 

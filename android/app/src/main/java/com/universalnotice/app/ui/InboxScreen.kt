@@ -423,8 +423,15 @@ private fun MessageCard(
                     .padding(start = 12.dp, top = 10.dp, bottom = 10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    SourceIcon(
+                        icon = source?.icon,
+                        iconSvg = source?.iconSvg,
+                        color = source?.color,
+                        size = 28.dp
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "${source?.icon ?: "🔔"} ${source?.name ?: "通知"}",
+                        text = source?.name ?: "通知",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

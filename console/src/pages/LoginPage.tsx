@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, api, errorMessage, getToken, setToken } from '../api';
+import BrandMark from '../components/BrandMark';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -53,10 +54,7 @@ export default function LoginPage() {
       <div className="card auth-card">
         <div className="auth-brand">
           <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-            </svg>
+            <BrandMark size={28} />
           </span>
           <span className="brand-name">万能通知</span>
         </div>

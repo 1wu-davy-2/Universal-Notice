@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Notice API",
-    "version": "1.2.0",
+    "version": "1.4.0",
     "description": "万能通知 Universal Notice v1 REST 契约。详细行为、校验规则与示例见 docs/02-架构与接口契约.md。WebSocket 见 contracts/ws-protocol.md。"
   },
   "servers": [
@@ -422,9 +422,10 @@
       "PasswordChangeRequest": {"type": "object", "required": ["old_password", "new_password"], "properties": {"old_password": {"type": "string"}, "new_password": {"type": "string", "minLength": 8}}},
       "Source": {
         "type": "object",
-        "required": ["id", "slug", "name", "icon", "color", "default_priority", "enabled", "token_prefix", "created_at"],
+        "required": ["id", "slug", "name", "icon", "icon_svg", "color", "default_priority", "enabled", "token_prefix", "created_at"],
         "properties": {
           "id": {"type": "integer"}, "slug": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"},
+          "icon_svg": {"type": ["string", "null"], "maxLength": 4096, "description": "可选安全 SVG 图标；null = 未设置"},
           "color": {"type": "string"}, "default_priority": {"type": "integer", "minimum": 1, "maximum": 5},
           "enabled": {"type": "boolean"}, "token_prefix": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"}
         }
@@ -436,7 +437,8 @@
         "properties": {
           "name": {"type": "string", "minLength": 1, "maxLength": 40},
           "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
-          "icon": {"type": "string", "maxLength": 8, "default": "🔔"},
+          "icon": {"type": "string", "maxLength": 8, "default": "📣"},
+          "icon_svg": {"type": ["string", "null"], "maxLength": 4096, "description": "可选安全 SVG 图标；空串/纯空白视为 null"},
           "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
           "default_priority": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "string", "enum": ["min", "low", "default", "high", "urgent"]}], "default": 3}
         }
@@ -446,6 +448,7 @@
         "properties": {
           "name": {"type": "string", "minLength": 1, "maxLength": 40},
           "icon": {"type": "string", "maxLength": 8},
+          "icon_svg": {"type": ["string", "null"], "maxLength": 4096, "description": "省略 = 不改；传 \"\" 或 null = 清空为 null"},
           "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
           "default_priority": {"oneOf": [{"type": "integer", "minimum": 1, "maximum": 5}, {"type": "string", "enum": ["min", "low", "default", "high", "urgent"]}]},
           "enabled": {"type": "boolean"}
@@ -494,6 +497,9 @@
           "click_url": {"type": "string", "format": "uri", "maxLength": 2048},
           "dedup_key": {"type": "string", "maxLength": 64},
           "source": {"type": "string", "maxLength": 32, "description": "可选；API Key 推送时指定来源 slug，省略则归入默认 `api` 来源；来源 Token 推送时该字段被忽略"},
+          "source_name": {"type": ["string", "null"], "maxLength": 40, "description": "推送级展示名覆盖，仅作用于本条消息，不修改 sources 表；空串/纯空白视为 null"},
+          "source_icon_svg": {"type": ["string", "null"], "maxLength": 4096, "description": "推送级 SVG 图标覆盖，仅作用于本条消息；须通过服务端 SVG 白名单校验"},
+          "source_color": {"type": ["string", "null"], "pattern": "^#[0-9A-Fa-f]{6}$", "description": "推送级颜色覆盖，仅作用于本条消息；空串视为 null"},
           "ttl_seconds": {"type": "integer", "minimum": 60, "maximum": 2592000},
           "remind_at": {"type": "string", "format": "date-time", "description": "ISO8601 提醒时刻；无时区按用户时区解释；与 remind_after_seconds/remind_time 互斥"},
           "remind_after_seconds": {"type": "integer", "minimum": 1, "maximum": 2592000, "description": "相对当前时刻延迟秒数；与 remind_at/remind_time 互斥"},
@@ -531,8 +537,8 @@
       },
       "MessageSource": {
         "type": "object",
-        "required": ["id", "slug", "name", "icon", "color"],
-        "properties": {"id": {"type": "integer"}, "slug": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}, "color": {"type": "string"}}
+        "required": ["id", "slug", "name", "icon", "icon_svg", "color"],
+        "properties": {"id": {"type": "integer"}, "slug": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}, "icon_svg": {"type": ["string", "null"], "maxLength": 4096}, "color": {"type": "string"}}
       },
       "Message": {
         "type": "object",

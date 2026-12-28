@@ -9,7 +9,7 @@
 
 ### hello（连接建立后第一帧）
 ```json
-{"type":"hello","server_version":"1.1.0","latest_seq":123,"ping_interval":25}
+{"type":"hello","server_version":"1.4.0","latest_seq":123,"ping_interval":25}
 ```
 
 ### message（新消息；含 since_seq 回放，按 seq 升序）
@@ -18,6 +18,8 @@
 ```
 
 > 回放（`since_seq`）与实时流**只包含已到点消息**（`notified_at` 非空）；定时/免打扰待提醒消息在到点前不广播、不进入回放。待提醒消息到点后，由调度器置 `notified_at=now` 并补发一条与立即消息同 schema 的 `message` 帧。
+>
+> v1.3 起 `Message.source` 内嵌对象新增 `icon_svg`（安全 SVG 图标字符串或 `null`）；若推送时带 `source_name` / `source_icon_svg` / `source_color` 覆盖，帧内 `source.name` / `source.icon_svg` / `source.color` 直接呈现覆盖后的展示值（`source.icon` emoji 仍取所属来源，`source.id` / `source.slug` 不变）。
 
 ### message_update（dedup_key 命中原消息的更新）
 ```json

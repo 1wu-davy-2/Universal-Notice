@@ -42,14 +42,17 @@ class SourceContext:
     enabled: bool
     token_prefix: str
     created_at: str
+    icon_svg: str | None = None
 
     @classmethod
     def from_row(cls, row: Any) -> "SourceContext":
+        keys = row.keys()
         return cls(
             id=int(row["id"]),
             slug=row["slug"],
             name=row["name"],
             icon=row["icon"],
+            icon_svg=row["icon_svg"] if "icon_svg" in keys else None,
             color=row["color"],
             default_priority=int(row["default_priority"]),
             enabled=bool(row["enabled"]),
@@ -64,6 +67,7 @@ class SourceContext:
             "slug": self.slug,
             "name": self.name,
             "icon": self.icon,
+            "icon_svg": self.icon_svg,
             "color": self.color,
             "default_priority": self.default_priority,
             "enabled": self.enabled,

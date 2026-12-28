@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
@@ -15,6 +16,7 @@ from .errors import ApiError
 from .models import is_http_url, normalize_priority
 from .sanitize import sanitize_html
 from .security import new_ulid
+from .svg import validate_icon_svg
 from .timeutils import (
     detect_auto_format,
     in_quiet_window,
@@ -30,6 +32,8 @@ MAX_TAG_LENGTH = 24
 MAX_ACTIONS = 3
 MAX_TITLE_LENGTH = 120
 MAX_IMAGE_URL_LENGTH = 2048
+MAX_SOURCE_NAME_LENGTH = 40
+HEX_COLOR_RE = r"^#[0-9A-Fa-f]{6}$"
 AUTO_COPY_LABEL = "复制验证码"
 DEFAULT_TIMEZONE = "Asia/Shanghai"
 
@@ -38,8 +42,11 @@ SELECT m.seq, m.id, m.source_id, m.title, m.body, m.format, m.priority,
        m.tags_json, m.actions_json, m.click_url, m.code, m.dedup_key,
        m.created_at, m.updated_at, m.expires_at, m.read_at,
        m.notify_at, m.notified_at,
-       s.slug AS source_slug, s.name AS source_name,
-       s.icon AS source_icon, s.color AS source_color
+       m.source_name AS override_source_name,
+       m.source_icon_svg AS override_source_icon_svg,
+       m.source_color AS override_source_color,
+       s.slug AS src_slug, s.name AS src_name, s.icon AS src_icon,
+       s.icon_svg AS src_icon_svg, s.color AS src_color
 FROM messages m
 JOIN sources s ON s.id = m.source_id
 """
@@ -68,6 +75,9 @@ class PushPayload:
     remind_at: str | None = None
     remind_after_seconds: int | None = None
     remind_time: str | None = None
+    source_name: str | None = None
+    source_icon_svg: str | None = None
+    source_color: str | None = None
 
 
 @dataclass(slots=True)
@@ -85,16 +95,25 @@ class PushResult:
 
 
 def message_to_dict(row: Any) -> dict[str, Any]:
-    """Serialise a joined message row into the contract ``Message`` shape."""
+    """Serialise a joined message row into the contract ``Message`` shape.
+
+    Push-level ``source_name`` / ``source_icon_svg`` / ``source_color`` overrides
+    fall back to the owning source values when absent; the emoji ``icon`` always
+    comes from the owning source.
+    """
+    override_name = row["override_source_name"]
+    override_icon_svg = row["override_source_icon_svg"]
+    override_color = row["override_source_color"]
     return {
         "id": row["id"],
         "seq": row["seq"],
         "source": {
             "id": row["source_id"],
-            "slug": row["source_slug"],
-            "name": row["source_name"],
-            "icon": row["source_icon"],
-            "color": row["source_color"],
+            "slug": row["src_slug"],
+            "name": override_name or row["src_name"],
+            "icon": row["src_icon"],
+            "icon_svg": override_icon_svg if override_icon_svg is not None else row["src_icon_svg"],
+            "color": override_color or row["src_color"],
         },
         "title": row["title"],
         "body": row["body"],
@@ -205,6 +224,18 @@ def normalize_payload(payload: PushPayload, max_body_bytes: int) -> PushPayload:
     if ttl is not None and not (60 <= int(ttl) <= 2_592_000):
         raise ApiError(422, "validation_error", "ttl_seconds must be between 60 and 2592000")
 
+    source_name = (payload.source_name or "").strip()[:MAX_SOURCE_NAME_LENGTH] or None
+
+    source_icon_svg: str | None = payload.source_icon_svg
+    if source_icon_svg is not None:
+        source_icon_svg = validate_icon_svg(source_icon_svg.strip())
+
+    source_color = payload.source_color
+    if source_color is not None:
+        source_color = source_color.strip()
+        if not re.fullmatch(HEX_COLOR_RE, source_color):
+            raise ApiError(422, "validation_error", "source_color must be a #RRGGBB hex color")
+
     return PushPayload(
         title=title,
         body=body,
@@ -219,6 +250,9 @@ def normalize_payload(payload: PushPayload, max_body_bytes: int) -> PushPayload:
         remind_at=payload.remind_at,
         remind_after_seconds=payload.remind_after_seconds,
         remind_time=payload.remind_time,
+        source_name=source_name,
+        source_icon_svg=source_icon_svg,
+        source_color=source_color,
     )
 
 
@@ -353,7 +387,10 @@ async def push_message(
             await db.execute(
                 "UPDATE messages SET title = ?, body = ?, format = ?, priority = ?, tags_json = ?, "
                 "actions_json = ?, click_url = ?, code = ?, expires_at = ?, updated_at = ?, read_at = NULL, "
-                "notify_at = ?, notified_at = ? "
+                "notify_at = ?, notified_at = ?, "
+                "source_name = COALESCE(?, source_name), "
+                "source_icon_svg = COALESCE(?, source_icon_svg), "
+                "source_color = COALESCE(?, source_color) "
                 "WHERE id = ?",
                 (
                     data.title,
@@ -368,6 +405,9 @@ async def push_message(
                     now,
                     notify_at,
                     notified_at,
+                    data.source_name,
+                    data.source_icon_svg,
+                    data.source_color,
                     message_id,
                 ),
             )
@@ -379,8 +419,8 @@ async def push_message(
             seq = await db.insert(
                 "INSERT INTO messages (id, source_id, title, body, format, priority, tags_json, "
                 "actions_json, click_url, code, dedup_key, created_at, updated_at, expires_at, read_at, "
-                "notify_at, notified_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+                "notify_at, notified_at, source_name, source_icon_svg, source_color) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)",
                 (
                     message_id,
                     source.id,
@@ -398,6 +438,9 @@ async def push_message(
                     expires_at,
                     notify_at,
                     notified_at,
+                    data.source_name,
+                    data.source_icon_svg,
+                    data.source_color,
                 ),
             )
 

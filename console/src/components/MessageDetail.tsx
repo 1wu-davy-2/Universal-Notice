@@ -6,6 +6,7 @@ import { FORMAT_LABELS, formatDateTime, formatRemindLabel, isPending, priorityCo
 import type { Action, Message } from '../types';
 import CopyButton from './CopyButton';
 import HtmlPreview from './HtmlPreview';
+import SourceIcon from './SourceIcon';
 
 interface MessageDetailProps {
   message: Message;
@@ -155,7 +156,12 @@ export default function MessageDetail({ message, onMarkUnread, onDelete, onBack 
       <header className="detail-header">
         <div className="detail-top">
           <span className="chip chip-source">
-            <span aria-hidden="true">{message.source.icon}</span>
+            <SourceIcon
+              icon={message.source.icon}
+              iconSvg={message.source.icon_svg}
+              color={message.source.color}
+              size={14}
+            />
             <span className="chip-dot" style={{ background: message.source.color }} aria-hidden="true" />
             <span>{message.source.name}</span>
           </span>

@@ -3,7 +3,7 @@
 > 面向 AI agent：照着本文件即可在一台 Linux 服务器（或本机 Docker）上把「万能通知 Universal Notice」跑起来，
 > 完成健康检查、登录、创建来源、推送第一条通知。所有命令可直接复制执行（占位符 `<...>` 按实际替换）。
 >
-> - 镜像：`ghcr.io/1wu-davy-2/universal-notice`（标签：`latest`、分支名、`sha-<commit>`、语义化版本）
+> - 镜像：`ghcr.io/1wu-davy-2/universal-notice`（单容器全栈，标签：`latest`、分支名、`sha-<commit>`、语义化版本）；另有 Web 控制台独立镜像 `ghcr.io/1wu-davy-2/universal-notice-web`（Nginx 托管控制台并反代 `/api/`、`/healthz`，见 `deploy/docker-compose.web.yml` 与 `docs/03` §1.8）
 > - 监听端口：容器内 `8080`；健康检查 `GET /healthz`；Web 控制台入口 `/`
 > - 数据：SQLite，落在 `UNOTIFY_DATA_DIR`（Docker 内 `/data`，命名卷 `unotify-data`）
 > - 前置：Docker Engine 24+ 与 `docker compose` v2 插件
@@ -72,7 +72,21 @@ docker run -d --name unotify \
   universal-notice:<tag>
 ```
 
-> 其它 Release 产物：`universal-notice-<tag>-debug.apk`（Android）、`universal-notice-<tag>-console-dist.zip`（控制台静态文件）、`universal-notice-<tag>-sdk.zip`（SDK/示例）。
+> 其它 Release 产物：`universal-notice-<tag>-debug.apk`（Android）、`universal-notice-<tag>-console-dist.zip`（控制台静态文件）、`universal-notice-<tag>-sdk.zip`（SDK/示例）、`universal-notice-<tag>-web-image-amd64.tar.gz`（Web 控制台独立镜像，`docker load` 后为 `universal-notice-web:<tag>`）。
+
+### 方式 D：Web 控制台独立镜像（前后端分离，v1.4）
+
+```bash
+# HTTP 拆分：server + web（web 暴露 8080，Nginx 反代 /api/ 到 server:8080）
+docker compose --env-file .env -f deploy/docker-compose.web.yml up -d
+# 有域名 + Caddy 自动 HTTPS（Caddy → web:80 → Nginx → server:8080）
+docker compose --env-file .env -f deploy/docker-compose.web.yml --profile https up -d
+# 只重建 Web 镜像（改了 console/ 后）
+docker compose --env-file .env -f deploy/docker-compose.web.yml build web
+```
+
+- Web 容器可配置 `UNOTIFY_API_UPSTREAM`（默认 `server:8080`）；本地直接构建：`docker build -f console/Dockerfile -t universal-notice-web:<tag> ./console`（上下文必须是 `console/`）。
+- 适用：只更新前端、控制台单独换 Nginx 规则 / CDN；默认部署仍推荐方式 A/B 的单容器全栈镜像。
 
 ---
 
@@ -155,6 +169,21 @@ curl -s -X PATCH http://127.0.0.1:8080/api/v1/settings \
 
 开启后，免打扰时段内到达的普通立即消息会自动延后到 `quiet_hours.end` 时刻再由调度器释放并广播（`priority=5`/urgent 豁免；显式带 `remind_*` 的消息按指定时间，不再被免打扰改写）。
 
+**推送级来源展示覆盖（v1.3，可选）**：单条消息可带 `source_name` / `source_icon_svg` / `source_color`，只覆盖该条消息的展示名称、SVG 图标与颜色，**不修改来源档案**；来源 Token（`uns_`）与 API Key（`unk_`）推送均生效，归属逻辑不变。`source_icon_svg` 必须是白名单校验通过的 SVG（≤4096 字符，不含脚本 / 外链 / 事件属性），`source_color` 为 `#RRGGBB`；非法 SVG / 颜色返回 422 `validation_error`。
+
+```bash
+curl -s -X POST http://127.0.0.1:8080/api/v1/notify \
+  -H "Authorization: Bearer uns_<来源Token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "title": "部署完成",
+    "body": "v1.3 已上线",
+    "source_name": "部署机器人",
+    "source_icon_svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 20V4l16 16V4\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "source_color": "#2563EB"
+  }'
+```
+
 ### 4.4 自检
 
 ```bash
@@ -191,6 +220,11 @@ curl -s -X POST http://127.0.0.1:8080/api/v1/notify \
 - `source` 可选：按 slug 归到指定来源；省略时归入默认来源 `api`（不存在自动创建：名「API 推送」、图标 🔑、品牌橙 `#FF6900`）。
 - 管理：`GET /api/v1/api-keys` 列表；`POST /api/v1/api-keys/{id}/rotate` 轮换（旧 key 立即失效）；`DELETE /api/v1/api-keys/{id}` 软吊销。
 - API Key 仅用于推送（`/api/v1/notify`、`/api/v1/notify/ping`），不能登录控制台或访问 session 接口；`uns_` 来源 Token 与 `un_` 会话 Token 行为不变。
+
+### 4.6 Android 端系统勿扰放行（v1.3）
+
+- App 设置页「系统勿扰放行」三档：**仅紧急消息**（默认）/ **高优先级及以上** / **全部消息**；需先在系统设置授予「勿扰模式访问权限」，未授权时所选档位不生效（设置页会提示哪一项未开）。
+- 与服务端 `quiet_hours` 的区别：`quiet_hours` 是**服务端延后推送**（窗口内普通消息排队到窗口结束再提醒，urgent 豁免）；系统勿扰放行是**系统 DND 策略**下本 App 哪些通知渠道仍可弹窗。两者作用层不同，可并列使用。
 
 ---
 

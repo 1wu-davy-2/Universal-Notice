@@ -26,7 +26,7 @@ logger = logging.getLogger("unotify.sources")
 router = APIRouter(prefix="/api/v1/sources", tags=["sources"])
 
 SLUG_MAX_LENGTH = 32
-DEFAULT_ICON = "🔔"
+DEFAULT_ICON = "📣"
 DEFAULT_COLOR = "#3B82F6"
 DEFAULT_PRIORITY = 3
 
@@ -91,9 +91,19 @@ async def create_source(
             raise ApiError(422, "validation_error", "slug is not valid", details={"field": "slug"})
 
         source_id = await db.insert(
-            "INSERT INTO sources (slug, name, icon, color, default_priority, enabled, "
-            "token_hash, token_prefix, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
-            (slug, payload.name, icon, color, priority, hash_token(token), token_prefix(token), now),
+            "INSERT INTO sources (slug, name, icon, icon_svg, color, default_priority, enabled, "
+            "token_hash, token_prefix, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)",
+            (
+                slug,
+                payload.name,
+                icon,
+                payload.icon_svg,
+                color,
+                priority,
+                hash_token(token),
+                token_prefix(token),
+                now,
+            ),
         )
         row = await db.fetchone("SELECT * FROM sources WHERE id = ?", (source_id,))
 
@@ -129,6 +139,10 @@ async def update_source(
     if "icon" in provided and payload.icon is not None:
         assignments.append("icon = ?")
         params.append(payload.icon)
+    if "icon_svg" in provided:
+        # Omitted = untouched; present (null/empty string normalized to None) = clear to NULL.
+        assignments.append("icon_svg = ?")
+        params.append(payload.icon_svg)
     if "color" in provided and payload.color is not None:
         assignments.append("color = ?")
         params.append(payload.color)

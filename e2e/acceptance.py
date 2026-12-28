@@ -188,6 +188,7 @@ def main() -> int:
     st, j, h = http("GET", "/healthz")
     check("GET /healthz -> 200 ok", st == 200 and isinstance(j, dict) and j.get("status") == "ok", f"{st} {j}")
     check("healthz 带 version/time", isinstance(j, dict) and j.get("version") and j.get("time"), str(j))
+    check("healthz version=1.4.0", isinstance(j, dict) and j.get("version") == "1.4.0", str(j))
 
     # ---------- 1. 登录 / 会话 ----------
     section("1. 登录与会话")
@@ -779,6 +780,107 @@ def main() -> int:
         check("已吊销 Key 调用 /notify -> 401", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
     except Exception as e:  # noqa: BLE001
         check("v1.2 段落异常", False, repr(e))
+
+    # ---------- 11. v1.3 新特性（来源 SVG 图标 / 推送级来源覆盖） ----------
+    section("11. v1.3 新特性（来源 SVG 图标 / 推送级来源覆盖）")
+    try:
+        svg_slug = f"svg-{suffix}"
+        valid_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+            '<rect x="2" y="2" width="20" height="20" rx="5" fill="#2563EB"/>'
+            '<path d="M7 12h10" stroke="#FFFFFF" stroke-width="2"/></svg>'
+        )
+        bad_svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y"}, token=token)
+        check("session Token 不能直接调 /notify -> 401", st == 401, f"{st} {j}")
+
+        st, j, _ = http("POST", "/api/v1/sources", {
+            "name": "SVG 来源", "slug": svg_slug, "icon": "🧩", "icon_svg": valid_svg, "color": "#0EA5E9",
+        }, token=token)
+        s_src = j.get("source") if isinstance(j, dict) else None
+        s_tok = j.get("token") if isinstance(j, dict) else None
+        check("创建来源带合法 icon_svg -> 201 且回传序列化 SVG",
+              st == 201 and isinstance(s_src, dict) and isinstance(s_src.get("icon_svg"), str)
+              and "<svg" in s_src["icon_svg"] and isinstance(s_tok, str) and s_tok.startswith("uns_"),
+              f"{st} {j if not isinstance(j, dict) else list(j.keys())}")
+        svg_src_id = s_src.get("id") if isinstance(s_src, dict) else None
+
+        st, j, _ = http("POST", "/api/v1/sources", {
+            "name": "坏 SVG", "slug": f"badsvg-{suffix}", "icon_svg": bad_svg,
+        }, token=token)
+        det = (j.get("error") or {}).get("details") if isinstance(j, dict) else None
+        check("创建来源非法 SVG（<script>）-> 422 validation_error 且 details.field=icon_svg",
+              st == 422 and err_code(j) == "validation_error" and isinstance(det, dict) and det.get("field") == "icon_svg",
+              f"{st} {j}")
+
+        st, j, _ = http("PATCH", f"/api/v1/sources/{svg_src_id}", {"icon_svg": bad_svg}, token=token)
+        det = (j.get("error") or {}).get("details") if isinstance(j, dict) else None
+        check("PATCH 非法 SVG -> 422 且 details.field=icon_svg",
+              st == 422 and isinstance(det, dict) and det.get("field") == "icon_svg", f"{st} {j}")
+
+        st, j, _ = http("PATCH", f"/api/v1/sources/{svg_src_id}", {"icon_svg": ""}, token=token)
+        check("PATCH icon_svg 空串 -> 清空为 null", st == 200 and j.get("icon_svg") is None, f"{st} {j}")
+        st, j, _ = http("PATCH", f"/api/v1/sources/{svg_src_id}", {"icon_svg": valid_svg}, token=token)
+        check("PATCH icon_svg 重新设置 -> 200 + 含 <svg",
+              st == 200 and isinstance(j.get("icon_svg"), str) and "<svg" in j["icon_svg"], f"{st} {j}")
+
+        # 推送级覆盖：不改来源档案
+        st, j, _ = http("POST", "/api/v1/notify", {
+            "title": f"部署完成-{suffix}", "body": "override demo",
+            "source_name": "部署机器人", "source_icon_svg": valid_svg, "source_color": "#2563EB",
+        }, token=s_tok)
+        ov_id = j.get("id") if isinstance(j, dict) else None
+        check("推送带 source_name/source_icon_svg/source_color -> 201", st == 201 and isinstance(ov_id, str), f"{st} {j}")
+        st, msg, _ = http("GET", f"/api/v1/messages/{ov_id}", token=token)
+        msrc = msg.get("source") if isinstance(msg, dict) else None
+        check("消息 source 呈现覆盖值（name/icon_svg/color），slug 与 emoji icon 不变",
+              st == 200 and isinstance(msrc, dict) and msrc.get("slug") == svg_slug and msrc.get("name") == "部署机器人"
+              and msrc.get("icon") == "🧩" and msrc.get("color") == "#2563EB"
+              and isinstance(msrc.get("icon_svg"), str) and "#2563EB" in msrc["icon_svg"],
+              json.dumps(msrc, ensure_ascii=False)[:300] if isinstance(msrc, dict) else str(msrc))
+        st, j, _ = http("GET", f"/api/v1/sources/{svg_src_id}", token=token)
+        check("推送覆盖不改来源档案（name 仍 SVG 来源 / icon_svg 未被覆盖 / color 仍 #0EA5E9）",
+              st == 200 and j.get("name") == "SVG 来源" and j.get("color") == "#0EA5E9"
+              and isinstance(j.get("icon_svg"), str) and "#2563EB" in j["icon_svg"],
+              f"{st} {j}")
+
+        # 部分覆盖：只给 source_name，其余回退来源值
+        st, j, _ = http("POST", "/api/v1/notify", {
+            "title": f"部分覆盖-{suffix}", "body": "partial", "source_name": "临时名称",
+        }, token=s_tok)
+        part_id = j.get("id") if isinstance(j, dict) else None
+        st2, msg, _ = http("GET", f"/api/v1/messages/{part_id}", token=token)
+        msrc = msg.get("source") if isinstance(msg, dict) else None
+        check("仅覆盖 source_name：name=临时名称，color/icon_svg 回退来源值",
+              st == 201 and st2 == 200 and isinstance(msrc, dict) and msrc.get("name") == "临时名称"
+              and msrc.get("color") == "#0EA5E9" and isinstance(msrc.get("icon_svg"), str),
+              f"{st} {st2} {msrc}")
+
+        # 推送级非法 SVG / 非法颜色
+        st, j, _ = http("POST", "/api/v1/notify", {
+            "title": "x", "body": "y", "source_icon_svg": bad_svg,
+        }, token=s_tok)
+        det = (j.get("error") or {}).get("details") if isinstance(j, dict) else None
+        check("推送 source_icon_svg 含 <script> -> 422 且 details.field=source_icon_svg",
+              st == 422 and isinstance(det, dict) and det.get("field") == "source_icon_svg", f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/notify", {
+            "title": "x", "body": "y", "source_color": "red",
+        }, token=s_tok)
+        check("推送 source_color 非法格式 -> 422", st == 422, f"{st} {j}")
+
+        # 列表内嵌 source 同样带覆盖值
+        st, j, _ = http("GET", "/api/v1/messages?limit=30", token=token)
+        items = j.get("items", []) if isinstance(j, dict) else []
+        listed = next((m for m in items if m.get("id") == ov_id), None)
+        lsrc = listed.get("source") if isinstance(listed, dict) else None
+        check("消息列表内嵌 source 与详情一致（name=部署机器人 / color=#2563EB）",
+              st == 200 and isinstance(lsrc, dict) and lsrc.get("name") == "部署机器人" and lsrc.get("color") == "#2563EB",
+              f"{st} {lsrc}")
+
+        http("DELETE", f"/api/v1/sources/{svg_src_id}", token=token)
+    except Exception as e:  # noqa: BLE001
+        check("v1.3 段落异常", False, repr(e))
 
     # ---------- 汇总 ----------
     passed = sum(1 for ok, _, _ in RESULTS if ok)

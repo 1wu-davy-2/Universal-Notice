@@ -1,0 +1,82 @@
+# ============================================================================
+# 万能通知 Universal Notice · Web 控制台独立镜像部署（v1.4，前后端分离）
+#
+# 结构：
+#   server  后端 FastAPI（GHCR 镜像 ghcr.io/1wu-davy-2/universal-notice，或本地构建根 Dockerfile），
+#           只 expose 8080，不直接映射宿主机；数据落命名卷 unotify-data。
+#   web     Web 控制台独立镜像（console/Dockerfile：Node 构建 → Nginx 托管静态文件），
+#           把 /api/ 与 /healthz 反代到 server:8080；默认把容器 80 映射到宿主机 8080。
+#   caddy   （可选，--profile https）caddy:2-alpine，自动 HTTPS，反代到 web:80。
+#
+# 用法（在仓库根目录执行）：
+#   # A. HTTP 拆分模式（无域名 / 前置已有反代）→ http://<服务器IP>:8080/
+#   docker compose --env-file .env -f deploy/docker-compose.web.yml up -d
+#
+#   # B. 只重建 Web 镜像（改了 console/ 后）
+#   docker compose --env-file .env -f deploy/docker-compose.web.yml build web
+#   docker compose --env-file .env -f deploy/docker-compose.web.yml up -d web
+#
+#   # C. 有域名 + Caddy 自动 HTTPS 拆分模式（.env 里必须设置 UNOTIFY_DOMAIN）
+#   docker compose --env-file .env -f deploy/docker-compose.web.yml --profile https up -d
+#
+# 可覆盖变量：
+#   UNOTIFY_IMAGE         后端镜像（默认 ghcr.io/1wu-davy-2/universal-notice:latest）
+#   UNOTIFY_WEB_IMAGE     Web 镜像（默认 ghcr.io/1wu-davy-2/universal-notice-web:latest）
+#   UNOTIFY_WEB_PORT      HTTP 模式下 Web 宿主机端口（默认 8080）
+#   UNOTIFY_WEB_UPSTREAM  Web 的 Nginx 反代后端地址（默认 server:8080）
+# ============================================================================
+services:
+  server:
+    image: ${UNOTIFY_IMAGE:-ghcr.io/1wu-davy-2/universal-notice:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      UNOTIFY_ADMIN_USERNAME: ${UNOTIFY_ADMIN_USERNAME:-admin}
+      UNOTIFY_ADMIN_PASSWORD: ${UNOTIFY_ADMIN_PASSWORD:-}
+      UNOTIFY_RETENTION_DAYS: ${UNOTIFY_RETENTION_DAYS:-30}
+      UNOTIFY_RATE_LIMIT_PER_MIN: ${UNOTIFY_RATE_LIMIT_PER_MIN:-60}
+      UNOTIFY_MAX_BODY_BYTES: ${UNOTIFY_MAX_BODY_BYTES:-65536}
+      UNOTIFY_CORS_ORIGINS: ${UNOTIFY_CORS_ORIGINS:-*}
+      UNOTIFY_PUBLIC_BASE_URL: ${UNOTIFY_PUBLIC_BASE_URL:-}
+    volumes:
+      - unotify-data:/data
+    expose:
+      - "8080"
+
+  web:
+    image: ${UNOTIFY_WEB_IMAGE:-ghcr.io/1wu-davy-2/universal-notice-web:latest}
+    build:
+      context: ../console
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - server
+    environment:
+      # 模板变量：Nginx 把 /api/、/healthz 反代到这个地址
+      UNOTIFY_API_UPSTREAM: ${UNOTIFY_WEB_UPSTREAM:-server:8080}
+    ports:
+      - "${UNOTIFY_WEB_PORT:-8080}:80"
+
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    environment:
+      UNOTIFY_DOMAIN: ${UNOTIFY_DOMAIN:-notice.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile.web:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  unotify-data:
+  caddy-data:
+  caddy-config:

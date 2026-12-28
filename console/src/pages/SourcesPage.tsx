@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, errorMessage } from '../api';
+import SourceIcon from '../components/SourceIcon';
 import TokenModal from '../components/TokenModal';
 import { PRIORITY_OPTIONS, formatDateTime, priorityColor, priorityLabel } from '../format';
-import type { Source, SourceCreateRequest } from '../types';
+import type { Source, SourceCreateRequest, SourceUpdateRequest } from '../types';
 
-const DEFAULT_ICON = '🔔';
+const DEFAULT_ICON = '📣';
 const DEFAULT_COLOR = '#3B82F6';
 const DEFAULT_PRIORITY = 3;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const NAME_MAX = 40;
 const ICON_MAX = 8;
+const ICON_SVG_MAX = 4096;
 
 interface TokenModalState {
   title: string;
@@ -22,6 +24,7 @@ interface CreateFormState {
   name: string;
   slug: string;
   icon: string;
+  iconSvg: string;
   color: string;
   priority: number;
 }
@@ -29,12 +32,25 @@ interface CreateFormState {
 interface EditFormState {
   name: string;
   icon: string;
+  iconSvg: string;
   color: string;
   priority: number;
 }
 
 function emptyCreateForm(): CreateFormState {
-  return { name: '', slug: '', icon: DEFAULT_ICON, color: DEFAULT_COLOR, priority: DEFAULT_PRIORITY };
+  return { name: '', slug: '', icon: DEFAULT_ICON, iconSvg: '', color: DEFAULT_COLOR, priority: DEFAULT_PRIORITY };
+}
+
+/** 读取用户选择的 .svg 文件文本；失败时通过 onError 回调提示，不抛异常。 */
+function readSvgFile(file: File | undefined, apply: (text: string) => void, onError: (message: string) => void): void {
+  if (file === undefined || file === null) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = typeof reader.result === 'string' ? reader.result : '';
+    apply(text);
+  };
+  reader.onerror = () => onError('读取 SVG 文件失败，请重试或直接粘贴 SVG 文本');
+  reader.readAsText(file);
 }
 
 /** <input type="color"> 只接受 #rrggbb */
@@ -137,6 +153,11 @@ export default function SourcesPage() {
       setCreateError(`图标最多 ${ICON_MAX} 个字符`);
       return;
     }
+    const svgText = createForm.iconSvg.trim();
+    if (svgText.length > ICON_SVG_MAX) {
+      setCreateError(`SVG 图标最长 ${ICON_SVG_MAX} 个字符`);
+      return;
+    }
     setCreating(true);
     setCreateError(null);
     try {
@@ -147,6 +168,7 @@ export default function SourcesPage() {
         default_priority: createForm.priority,
       };
       if (slug !== '') payload.slug = slug;
+      if (svgText !== '') payload.icon_svg = svgText;
       const res = await api.createSource(payload);
       setShowCreate(false);
       setCreateForm(emptyCreateForm());
@@ -168,6 +190,7 @@ export default function SourcesPage() {
     setEditForm({
       name: source.name,
       icon: source.icon,
+      iconSvg: source.icon_svg ?? '',
       color: normalizeColor(source.color),
       priority: source.default_priority,
     });
@@ -191,15 +214,26 @@ export default function SourcesPage() {
       setEditError(`图标最多 ${ICON_MAX} 个字符`);
       return;
     }
+    const svgText = editForm.iconSvg.trim();
+    if (svgText.length > ICON_SVG_MAX) {
+      setEditError(`SVG 图标最长 ${ICON_SVG_MAX} 个字符`);
+      return;
+    }
     setSavingEdit(true);
     setEditError(null);
     try {
-      const updated = await api.updateSource(editing.id, {
+      const updateBody: SourceUpdateRequest = {
         name,
         icon: icon === '' ? DEFAULT_ICON : icon,
         color: normalizeColor(editForm.color),
         default_priority: editForm.priority,
-      });
+      };
+      // 未改动 → 省略该字段；清空文本域 → 传空串清空服务端 icon_svg；新 SVG → 传文本
+      const originalSvg = (editing.icon_svg ?? '').trim();
+      if (svgText !== originalSvg) {
+        updateBody.icon_svg = svgText;
+      }
+      const updated = await api.updateSource(editing.id, updateBody);
       setSources((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
       closeEdit();
       setNotice(`已保存「${updated.name}」`);
@@ -335,10 +369,10 @@ export default function SourcesPage() {
                 value={createForm.icon}
                 onChange={(event) => setCreateForm({ ...createForm, icon: event.target.value })}
                 maxLength={ICON_MAX}
-                placeholder="🔔"
+                placeholder={DEFAULT_ICON}
                 autoComplete="off"
               />
-              <span className="field-hint">最多 8 个字符，默认 🔔</span>
+              <span className="field-hint">最多 8 个字符，默认 {DEFAULT_ICON}</span>
             </label>
             <label className="field">
               <span className="field-label">颜色</span>
@@ -370,6 +404,47 @@ export default function SourcesPage() {
               <span className="field-hint">推送未指定 priority 时使用</span>
             </label>
           </div>
+          <label className="field field-svg">
+            <span className="field-label">SVG 图标（可选，优先于 emoji）</span>
+            <textarea
+              className="input textarea-svg"
+              rows={4}
+              value={createForm.iconSvg}
+              onChange={(event) => setCreateForm({ ...createForm, iconSvg: event.target.value })}
+              placeholder={'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">…</svg>'}
+              spellCheck={false}
+            />
+            <span className="svg-field-actions">
+              <label className="btn btn-sm svg-file-btn">
+                选择 .svg 文件
+                <input
+                  type="file"
+                  accept=".svg,image/svg+xml"
+                  hidden
+                  onChange={(event) => {
+                    readSvgFile(
+                      event.target.files?.[0],
+                      (text) => setCreateForm((prev) => ({ ...prev, iconSvg: text })),
+                      (message) => setCreateError(message),
+                    );
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={createForm.iconSvg === ''}
+                onClick={() => setCreateForm((prev) => ({ ...prev, iconSvg: '' }))}
+              >
+                清除
+              </button>
+              <span className="svg-preview">
+                <SourceIcon icon={createForm.icon} iconSvg={createForm.iconSvg} color={createForm.color} size={36} boxed />
+              </span>
+            </span>
+            <span className="field-hint">粘贴 SVG 源码或选择本地 .svg 文件（≤{ICON_SVG_MAX} 字符）；留空则不设置 SVG 图标，展示上方 emoji。</span>
+          </label>
           {createError !== null && (
             <div className="banner banner-error" role="alert">
               {createError}
@@ -427,13 +502,13 @@ export default function SourcesPage() {
                     <tr key={source.id}>
                       <td>
                         <div className="source-cell">
-                          <span
-                            className="source-icon"
-                            style={{ borderColor: normalizeColor(source.color) }}
-                            aria-hidden="true"
-                          >
-                            {source.icon}
-                          </span>
+                          <SourceIcon
+                            icon={source.icon}
+                            iconSvg={source.icon_svg}
+                            color={source.color}
+                            size={30}
+                            boxed
+                          />
                           <span className="source-name">{source.name}</span>
                         </div>
                       </td>
@@ -565,6 +640,49 @@ export default function SourcesPage() {
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="field field-svg">
+                <span className="field-label">SVG 图标（可选，优先于 emoji）</span>
+                <textarea
+                  className="input textarea-svg"
+                  rows={4}
+                  value={editForm.iconSvg}
+                  onChange={(event) => setEditForm({ ...editForm, iconSvg: event.target.value })}
+                  placeholder={'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">…</svg>'}
+                  spellCheck={false}
+                />
+                <span className="svg-field-actions">
+                  <label className="btn btn-sm svg-file-btn">
+                    选择 .svg 文件
+                    <input
+                      type="file"
+                      accept=".svg,image/svg+xml"
+                      hidden
+                      onChange={(event) => {
+                        readSvgFile(
+                          event.target.files?.[0],
+                          (text) => setEditForm((prev) => (prev === null ? prev : { ...prev, iconSvg: text })),
+                          (message) => setEditError(message),
+                        );
+                        event.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={editForm.iconSvg === ''}
+                    onClick={() => setEditForm((prev) => (prev === null ? prev : { ...prev, iconSvg: '' }))}
+                  >
+                    清除
+                  </button>
+                  <span className="svg-preview">
+                    <SourceIcon icon={editForm.icon} iconSvg={editForm.iconSvg} color={editForm.color} size={36} boxed />
+                  </span>
+                </span>
+                <span className="field-hint">
+                  ≤{ICON_SVG_MAX} 字符；不修改则保持原值，清空后保存将移除该来源的 SVG 图标。
+                </span>
               </label>
               {editError !== null && (
                 <div className="banner banner-error" role="alert">

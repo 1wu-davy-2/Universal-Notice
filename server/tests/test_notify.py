@@ -85,7 +85,8 @@ async def test_notify_creates_message_201(api, push, make_source):
         "id": created.id,
         "slug": "mail",
         "name": "邮箱验证码",
-        "icon": "🔔",
+        "icon": "📣",
+        "icon_svg": None,
         "color": "#3B82F6",
     }
     assert detail["title"] == "GitHub 验证码"

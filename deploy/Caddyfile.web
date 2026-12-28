@@ -1,0 +1,7 @@
+# 万能通知 Universal Notice · Web 控制台拆分模式 Caddy 配置（v1.4）
+# 挂载到 caddy 容器的 /etc/caddy/Caddyfile（见 deploy/docker-compose.web.yml 的 caddy 服务）
+# 与 Caddyfile 的区别：转发到 web:80（Nginx 控制台容器），由 Nginx 再反代 /api/、/healthz 到 server:8080。
+{$UNOTIFY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:80
+}

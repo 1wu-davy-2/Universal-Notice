@@ -140,11 +140,13 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # 4) Docker 镜像：构建根 Dockerfile（多阶段自建）→ docker save 打成 gzip tar.gz
+  # 4) Docker 镜像：构建两个镜像 → docker save 打成 gzip tar.gz
+  #    - 单容器全栈镜像：根 Dockerfile → universal-notice-<tag>-docker-image-amd64.tar.gz
+  #    - Web 控制台独立镜像：console/Dockerfile → universal-notice-<tag>-web-image-amd64.tar.gz
   docker-tar:
     name: docker-tar
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -159,21 +161,26 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Build image
+      - name: Build all-in-one image
         run: docker build -t "universal-notice:${{ steps.tag.outputs.tag }}" .
 
-      - name: Save image to gzip tar.gz
+      - name: Build web image
+        run: docker build -f console/Dockerfile -t "universal-notice-web:${{ steps.tag.outputs.tag }}" ./console
+
+      - name: Save images to gzip tar.gz
         run: |
           TAG="${{ steps.tag.outputs.tag }}"
           docker save "universal-notice:${TAG}" \
             | gzip > "universal-notice-${TAG}-docker-image-amd64.tar.gz"
-          ls -lh "universal-notice-${TAG}-docker-image-amd64.tar.gz"
+          docker save "universal-notice-web:${TAG}" \
+            | gzip > "universal-notice-${TAG}-web-image-amd64.tar.gz"
+          ls -lh universal-notice-*-image-amd64.tar.gz
 
       - name: Upload docker image artifact
         uses: actions/upload-artifact@v4
         with:
           name: docker-image
-          path: universal-notice-*-docker-image-amd64.tar.gz
+          path: universal-notice-*-image-amd64.tar.gz
           retention-days: 14
           if-no-files-found: error
 
@@ -227,6 +234,7 @@ jobs:
           cp "artifacts/console-dist/universal-notice-${TAG}-console-dist.zip" "release/"
           cp "artifacts/sdk/universal-notice-${TAG}-sdk.zip" "release/"
           cp "artifacts/docker-image/universal-notice-${TAG}-docker-image-amd64.tar.gz" "release/"
+          cp "artifacts/docker-image/universal-notice-${TAG}-web-image-amd64.tar.gz" "release/"
           cd release
           sha256sum universal-notice-* > SHA256SUMS.txt
           ls -lh
@@ -242,4 +250,5 @@ jobs:
             release/universal-notice-${{ steps.tag.outputs.tag }}-console-dist.zip
             release/universal-notice-${{ steps.tag.outputs.tag }}-sdk.zip
             release/universal-notice-${{ steps.tag.outputs.tag }}-docker-image-amd64.tar.gz
+            release/universal-notice-${{ steps.tag.outputs.tag }}-web-image-amd64.tar.gz
             release/SHA256SUMS.txt

@@ -1,7 +1,7 @@
 {
   "name": "universal-notice-console",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.4.0",
   "description": "万能通知 Universal Notice Web 控制台（React 18 + Vite 5 + TypeScript）",
   "type": "module",
   "scripts": {

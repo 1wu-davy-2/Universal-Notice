@@ -84,8 +84,9 @@ data class SourceDto(
     val id: Long = 0,
     val slug: String = "",
     val name: String = "",
-    val icon: String = "🔔",
+    val icon: String = "📣",
     val color: String = "#3B82F6",
+    @SerialName("icon_svg") val iconSvg: String? = null,
     @SerialName("default_priority") val defaultPriority: Int = 3,
     val enabled: Boolean = true,
     @SerialName("token_prefix") val tokenPrefix: String = "",
@@ -104,8 +105,9 @@ data class MessageSourceDto(
     val id: Long = 0,
     val slug: String = "",
     val name: String = "",
-    val icon: String = "🔔",
-    val color: String = "#3B82F6"
+    val icon: String = "📣",
+    val color: String = "#3B82F6",
+    @SerialName("icon_svg") val iconSvg: String? = null
 )
 
 @Serializable

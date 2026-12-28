@@ -1681,3 +1681,36 @@ textarea {
     animation: none !important;
   }
 }
+
+/* v1.3 来源 SVG 图标表单 */
+.field-svg {
+  gap: 8px;
+}
+
+.textarea-svg {
+  height: auto;
+  min-height: 96px;
+  padding: 10px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.svg-field-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.svg-file-btn {
+  cursor: pointer;
+}
+
+.svg-preview {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+}

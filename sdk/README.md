@@ -6,7 +6,7 @@
 sdk/
 ├── python/
 │   ├── unotify.py       # 单文件 Python SDK + CLI（纯标准库，Python ≥ 3.8）
-│   └── test_unotify.py  # 55 个 unittest（本地 http.server 桩）
+│   └── test_unotify.py  # 64 个 unittest（本地 http.server 桩）
 ├── examples/
 │   ├── send.sh          # bash + curl
 │   ├── send.mjs         # Node 18+ 原生 fetch
@@ -22,6 +22,9 @@ export UNOTIFY_TOKEN="uns_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 # 或用长期 API Key（与 UNOTIFY_TOKEN 互斥）：
 export UNOTIFY_API_KEY="unk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 export UNOTIFY_SOURCE="github"                       # 可选：归属来源 slug，仅 API Key 推送有效
+# v1.3 可选：推送级来源展示覆盖（环境变量同名 UNOTIFY_SOURCE_NAME / UNOTIFY_SOURCE_ICON_SVG / UNOTIFY_SOURCE_COLOR）
+export UNOTIFY_SOURCE_NAME="部署机器人"
+export UNOTIFY_SOURCE_COLOR="#2563EB"
 ```
 
 Windows PowerShell：
@@ -74,6 +77,34 @@ curl -X POST "$UNOTIFY_URL/api/v1/notify" \
   -d '{"title":"部署完成","body":"v1.2 已上线","source":"github"}'
 ```
 
+### 推送级来源展示覆盖（v1.3，SDK `__version__ 1.3.0`）
+
+每条推送可选 `source_name` / `source_icon_svg` / `source_color`，**只覆盖该条消息的展示来源**，不改来源档案；来源 Token（`uns_`）与 API Key（`unk_`）推送均生效，归属逻辑不变。
+
+```python
+from unotify import UnotifyClient
+
+client = UnotifyClient(
+    "https://notice.example.com",
+    token="uns_xxx",            # 或 api_key="unk_xxx"
+    source_name="部署机器人",
+    source_icon_svg="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M4 20V4l16 16V4\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    source_color="#2563EB",
+)
+client.send(title="部署完成", body="v1.3 已上线")
+```
+
+CLI：
+
+```bash
+python sdk/python/unotify.py send --source-name "部署机器人" \
+  --source-icon-svg-file icon.svg --source-color "#2563EB" \
+  --title "部署完成" --body "v1.3 已上线"
+```
+
+- 三个参数仅在提供（非 `None`）时进入 payload；`--source-icon-svg-file` 读取文件文本作为 `source_icon_svg`，文件缺失 / 读取失败 → stderr 报错 + exit 1；
+- `source_icon_svg` 需在服务端 SVG 白名单内、≤4096 字符；`source_color` 为 `#RRGGBB`；非法值服务端返回 422。
+
 ## 2. 库用法（Python）
 
 ```python
@@ -92,7 +123,7 @@ except UnotifyError as e:
 
 | 方法 | 说明 |
 |---|---|
-| `UnotifyClient(base_url, token=None, *, api_key=None, source=None, timeout=...)` | 构造客户端（`token` 与 `api_key` 互斥；`source` 为可选归属来源 slug，仅 API Key 推送写入 body；`base_url` 末尾斜杠自动去掉，不写协议默认补 `http://`） |
+| `UnotifyClient(base_url, token=None, *, api_key=None, source=None, source_name=None, source_icon_svg=None, source_color=None, timeout=...)` | 构造客户端（`token` 与 `api_key` 互斥；`source` 为可选归属来源 slug，仅 API Key 推送写入 body；`source_name` / `source_icon_svg` / `source_color` 为 v1.3 推送级展示覆盖，仅非 None 进 payload；`base_url` 末尾斜杠自动去掉，不写协议默认补 `http://`） |
 | `.send(**fields) -> dict` | 调用 `POST /api/v1/notify`，字段同契约（值为 `None` 的忽略；别名 `click`→`click_url`、`ttl`→`ttl_seconds`） |
 | `.send_code(code, title="验证码", source_hint=None, ttl_seconds=600)` | Markdown 正文 + `priority=high` + `code` + 「复制验证码」动作 + TTL |
 | `.send_report_file(path, title, format="markdown", priority="default")` | 读 UTF-8 文件作为正文（日报/周报） |
@@ -114,8 +145,8 @@ python sdk/python/unotify.py send --title "每日提醒" --body "下午 3 点上
 python sdk/python/unotify.py test            # 内置测试通知（标题「万能通知 · 测试」，code=123456）
 ```
 
-`send` 参数：`--title`、`--body` / `--body-file PATH`（`-` 读 stdin，与 `--body` 互斥）、`--format {text,markdown,html,code,image,auto}`（`image` 的 `body` 为图片 URL；`auto` 由服务端解析）、`--priority {min,low,default,high,urgent,1..5}`、`--tag`（多次或逗号分隔）、`--code`、`--copy "标签=值"`（多次；省略标签如 `--copy 482913` → 「复制验证码」）、`--click URL`、`--dedup-key KEY`、`--ttl SECONDS`、定时提醒（三者互斥）`--remind-at ISO8601` / `--remind-after-seconds SECONDS`（1..2592000）/ `--remind-time HH:MM`、`--json`。
-全局参数 `--url` / `--token` / `--api-key` / `--source` 优先于环境变量 `UNOTIFY_URL` / `UNOTIFY_TOKEN` / `UNOTIFY_API_KEY` / `UNOTIFY_SOURCE`，可写在子命令前或后。`--token`（含 `UNOTIFY_TOKEN`）与 `--api-key`（含 `UNOTIFY_API_KEY`）同时给出会报错退出。
+`send` 参数：`--title`、`--body` / `--body-file PATH`（`-` 读 stdin，与 `--body` 互斥）、`--format {text,markdown,html,code,image,auto}`（`image` 的 `body` 为图片 URL；`auto` 由服务端解析）、`--priority {min,low,default,high,urgent,1..5}`、`--tag`（多次或逗号分隔）、`--code`、`--copy "标签=值"`（多次；省略标签如 `--copy 482913` → 「复制验证码」）、`--click URL`、`--dedup-key KEY`、`--ttl SECONDS`、定时提醒（三者互斥）`--remind-at ISO8601` / `--remind-after-seconds SECONDS`（1..2592000）/ `--remind-time HH:MM`、v1.3 推送覆盖 `--source-name` / `--source-icon-svg-file PATH` / `--source-color`、`--json`。
+全局参数 `--url` / `--token` / `--api-key` / `--source` 优先于环境变量 `UNOTIFY_URL` / `UNOTIFY_TOKEN` / `UNOTIFY_API_KEY` / `UNOTIFY_SOURCE`，可写在子命令前或后；`--source-name` / `--source-icon-svg-file` / `--source-color` 同理（可选环境变量 `UNOTIFY_SOURCE_NAME` 等）。`--token`（含 `UNOTIFY_TOKEN`）与 `--api-key`（含 `UNOTIFY_API_KEY`）同时给出会报错退出。
 退出码：`0` 成功；`1` 网络错误或服务端返回非 2xx（错误解析 `{"error":{...}}` 打印到 stderr）；`2` 参数错误。
 
 ## 4. 五个场景配方
@@ -313,4 +344,4 @@ go run sdk/examples/send.go          # Go 标准库
 python -m unittest discover -s sdk/python -p "test_*.py" -v
 ```
 
-测试用 `http.server.ThreadingHTTPServer` 在随机端口起桩，覆盖：`send` 的 method/path/Authorization/Content-Type/JSON 体、`None` 字段省略与别名、`send_code` / `send_report_file` / `ping`、422/401/413/429 错误解析、非 JSON 错误体回退、连接拒绝的可读提示，以及 CLI 的 `send / ping / test`、`--body-file`（文件与 stdin）、互斥参数、`--copy` 解析、`--json`、环境变量与 `--url/--token` 优先级；v1.1 另覆盖 `format=image/auto`、`--remind-at / --remind-after-seconds / --remind-time` 的 payload 写入、互斥本地拦截、秒数范围与 `HH:MM` 格式校验、响应 `notify_at` 在普通与 `--json` 输出中可见。
+测试用 `http.server.ThreadingHTTPServer` 在随机端口起桩，覆盖：`send` 的 method/path/Authorization/Content-Type/JSON 体、`None` 字段省略与别名、`send_code` / `send_report_file` / `ping`、422/401/413/429 错误解析、非 JSON 错误体回退、连接拒绝的可读提示，以及 CLI 的 `send / ping / test`、`--body-file`（文件与 stdin）、互斥参数、`--copy` 解析、`--json`、环境变量与 `--url/--token` 优先级；v1.1 另覆盖 `format=image/auto`、`--remind-at / --remind-after-seconds / --remind-time` 的 payload 写入、互斥本地拦截、秒数范围与 `HH:MM` 格式校验、响应 `notify_at` 在普通与 `--json` 输出中可见；v1.3 另覆盖 `source_name` / `source_icon_svg` / `source_color` 仅提供时进入 payload，以及 CLI `--source-icon-svg-file` 正常读取与缺失文件报错退出（共 64 个用例）。

@@ -72,6 +72,9 @@ def _payload_from_notify(model: NotifyRequest) -> PushPayload:
         remind_at=model.remind_at,
         remind_after_seconds=model.remind_after_seconds,
         remind_time=model.remind_time,
+        source_name=model.source_name,
+        source_icon_svg=model.source_icon_svg,
+        source_color=model.source_color,
     )
 
 

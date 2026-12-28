@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>万能通知 Universal Notice · 页面 Demo</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20108%20108%22%3E%3Crect%20width%3D%22108%22%20height%3D%22108%22%20rx%3D%2225%22%20fill%3D%22%23FF6900%22%2F%3E%3Cg%20fill%3D%22%23FFFFFF%22%3E%3Cg%20transform%3D%22translate%2828.2%2028.7%29%20scale%282.15%29%22%3E%3Cpath%20d%3D%22M12%2022c1.1%200%202-.9%202-2h-4c0%201.1.9%202%202%202zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5%201.5v.68C7.64%205.36%206%207.92%206%2011v5l-2%202v1h16v-1l-2-2z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%2231.5%22%20r%3D%2211%22%20fill%3D%22%23FF6900%22%2F%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%2231.5%22%20r%3D%226.4%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect x='2' y='2' width='104' height='104' rx='25' fill='%23FF6900'/%3E%3Cpath d='M39 76 V34 L69 74 V32' fill='none' stroke='%23FFFFFF' stroke-width='12' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='82' cy='27' r='7' fill='%23FFFFFF'/%3E%3C/svg%3E">
 <style>
 /* ===== base.css ===== */
 /* ============================================================
@@ -222,6 +222,41 @@ img { max-width: 100%; }
 .src-ico {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   background: #f1f2f4; color: #52525b; border-radius: 9px;
+}
+.src-ico-svg img { display: block; }
+
+/* ---------- 勿扰放行单选 ---------- */
+.a-radio {
+  width: 20px; height: 20px; flex: none; border-radius: 50%;
+  border: 1.5px solid var(--line-2); background: #fff; position: relative;
+}
+.a-radio.on { border-color: var(--accent); }
+.a-radio.on::after {
+  content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--accent);
+}
+.a-row.radio-row { cursor: pointer; }
+.a-row.radio-row:active { background: #f7f7f8; }
+.a-radio-sub { font-size: 12px; color: var(--text-3); line-height: 1.45; margin-top: 2px; word-break: break-word; }
+
+/* ---------- 勿扰状态提示块 ---------- */
+.a-dnd-note {
+  margin: 10px 14px 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--surface-2); font-size: 12.5px; line-height: 1.6; color: var(--text-2);
+}
+.a-dnd-note.warn { border-color: #ecd9c6; background: var(--accent-soft); color: #8a3d05; }
+.a-dnd-note .a-dnd-note-t { font-weight: 600; }
+
+/* 通知中心勿扰横幅（深色底） */
+.a-dnd-banner {
+  display: flex; align-items: center; gap: 8px; margin: 2px 6px 12px; padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, .18); border-radius: 10px;
+  background: rgba(255, 255, 255, .1); color: #fff; font-size: 12.5px;
+}
+.a-dnd-banner .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.a-notif.muted-dnd { opacity: .5; }
+.a-notif .dnd-tag {
+  display: inline-flex; align-items: center; height: 17px; padding: 0 6px; margin-left: 6px;
+  border-radius: 4px; background: #f0f0f1; color: var(--text-3); font-size: 11px; font-weight: 500;
 }
 
 /* ---------- 演示舞台：设备 + 右侧说明 ---------- */
@@ -928,7 +963,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 <header class="demo-bar">
   <div class="demo-bar-in">
     <a class="demo-brand" href="#/app/inbox">
-      <svg width="18" height="18" viewBox="0 0 108 108" role="img" aria-label="万能通知"><rect width="108" height="108" rx="25" fill="#FF6900"/><g fill="#FFFFFF"><g transform="translate(28.2 28.7) scale(2.15)"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></g></g><circle cx="75" cy="31.5" r="11" fill="#FF6900"/><circle cx="75" cy="31.5" r="6.4" fill="#FFFFFF"/></svg>
+      <svg width="18" height="18" viewBox="0 0 108 108" role="img" aria-label="万能通知"><rect x="2" y="2" width="104" height="104" rx="25" fill="#FF6900"/><path d="M39 76 V34 L69 74 V32" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><circle cx="82" cy="27" r="7" fill="#FFFFFF"/></svg>
       <span>万能通知</span><small>页面 Demo</small>
     </a>
     <nav class="demo-nav" id="mainnav" aria-label="主导航"></nav>
@@ -948,7 +983,6 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 
   /* ---------- 线性 SVG 图标（24×24，stroke=currentColor） ---------- */
   const ICONS = {
-    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
     back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
@@ -990,45 +1024,55 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 
   function icon(name, size, sw) {
     const s = size || 18;
-    const body = ICONS[name] || ICONS.bell;
+    const body = ICONS[name] || ICONS.info;
     return '<svg class="ico" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.7) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
   }
 
-  /* ---------- 品牌图标（与 brand/app-icon.svg 母版一致：橙底圆角方 + 白铃铛 + 右上未读缺口/白点） ---------- */
+  /* ---------- 品牌图标（与 brand/app-icon.svg 母版一致：橙底圆角方 + 白 N 字标 + 右上白点） ---------- */
   function brandIcon(size) {
     const s = size || 24;
     return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 108 108" role="img" aria-label="万能通知">' +
-      '<rect width="108" height="108" rx="25" fill="#FF6900"/>' +
-      '<g fill="#FFFFFF"><g transform="translate(28.2 28.7) scale(2.15)">' +
-      '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>' +
-      '</g></g>' +
-      '<circle cx="75" cy="31.5" r="11" fill="#FF6900"/><circle cx="75" cy="31.5" r="6.4" fill="#FFFFFF"/>' +
+      '<rect x="2" y="2" width="104" height="104" rx="25" fill="#FF6900"/>' +
+      '<path d="M39 76 V34 L69 74 V32" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="82" cy="27" r="7" fill="#FFFFFF"/>' +
       '</svg>';
   }
+
+  /* ---------- 来源 / 推送级覆盖 SVG（白名单内的线性图标，stroke 白色） ---------- */
+  const SVG_GITHUB = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>';
+  const SVG_AI_DAILY = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>';
+  const SVG_DEPLOY_BOT = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="11" rx="2"/><line x1="12" y1="7" x2="12" y2="3"/><circle cx="12" cy="12" r="1.6"/><line x1="9" y1="18" x2="9" y2="20"/><line x1="15" y1="18" x2="15" y2="20"/></svg>';
+
+  function svgDataUri(svg) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(String(svg || '')); }
 
   /* ---------- 示例数据（与 docs/02 契约 Message 结构一致） ---------- */
   const SOURCES = [
     { id: 1, slug: 'mail', name: '邮箱验证码', icon: '📧', color: '#3B82F6', default_priority: 3, enabled: true, token_prefix: 'uns_a1B2c3', created_at: '2026-12-20T08:00:00Z' },
-    { id: 2, slug: 'github', name: 'GitHub', icon: '🐙', color: '#24292F', default_priority: 3, enabled: true, token_prefix: 'uns_9dK2mQ', created_at: '2026-12-20T08:05:00Z' },
+    { id: 2, slug: 'github', name: 'GitHub', icon: '🐙', color: '#24292F', iconSvg: SVG_GITHUB, default_priority: 3, enabled: true, token_prefix: 'uns_9dK2mQ', created_at: '2026-12-20T08:05:00Z' },
     { id: 3, slug: 'monitor', name: '服务器监控', icon: '🖥️', color: '#EF4444', default_priority: 5, enabled: true, token_prefix: 'uns_m7Xp4T', created_at: '2026-12-21T02:10:00Z' },
-    { id: 4, slug: 'ai-daily', name: 'AI 日报', icon: '✨', color: '#8B5CF6', default_priority: 3, enabled: true, token_prefix: 'uns_ai8R2w', created_at: '2026-12-21T09:30:00Z' },
+    { id: 4, slug: 'ai-daily', name: 'AI 日报', icon: '✨', color: '#8B5CF6', iconSvg: SVG_AI_DAILY, default_priority: 3, enabled: true, token_prefix: 'uns_ai8R2w', created_at: '2026-12-21T09:30:00Z' },
     { id: 5, slug: 'backup', name: '备份任务', icon: '💾', color: '#10B981', default_priority: 2, enabled: true, token_prefix: 'uns_bk3N6s', created_at: '2026-12-22T01:00:00Z' },
     { id: 6, slug: 'pay', name: '收款通知', icon: '💳', color: '#F59E0B', default_priority: 4, enabled: false, token_prefix: 'uns_pp5L9v', created_at: '2026-12-23T11:20:00Z' }
   ];
 
   const SOURCE_ICON = { mail: 'mail', github: 'git', monitor: 'activity', 'ai-daily': 'file', backup: 'archive', pay: 'card' };
 
-  function sourceIconName(source) { return SOURCE_ICON[source && source.slug] || 'bell'; }
+  function sourceIconName(source) { return SOURCE_ICON[source && source.slug] || 'info'; }
 
   function srcIcon(source, px, radius) {
     const s = px || 36;
     const r = radius != null ? radius : (s <= 20 ? 5 : s <= 28 ? 7 : 9);
+    if (source && source.iconSvg) {
+      const bg = source.color || '#f1f2f4';
+      const inner = '<img src="' + svgDataUri(source.iconSvg) + '" alt="" style="width:' + Math.round(s * 0.62) + 'px;height:' + Math.round(s * 0.62) + 'px">';
+      return '<span class="src-ico src-ico-svg" style="width:' + s + 'px;height:' + s + 'px;border-radius:' + r + 'px;background:' + bg + '">' + inner + '</span>';
+    }
     return '<span class="src-ico" style="width:' + s + 'px;height:' + s + 'px;border-radius:' + r + 'px">' + icon(sourceIconName(source), Math.round(s * 0.5)) + '</span>';
   }
 
   function srcBySlug(slug) {
     const s = SOURCES.filter(function (x) { return x.slug === slug; })[0];
-    return { id: s.id, slug: s.slug, name: s.name, icon: s.icon, color: s.color };
+    return { id: s.id, slug: s.slug, name: s.name, icon: s.icon, color: s.color, iconSvg: s.iconSvg || null };
   }
 
   const MD_GITHUB_CODE = [
@@ -1175,10 +1219,31 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       actions: [],
       click_url: null, code: null, dedup_key: 'ci-build-128',
       created_at: '2026-12-25T06:10:00Z', updated_at: '2026-12-25T06:20:08Z', expires_at: null, read_at: null
+    },
+    {
+      id: '01JCX8K3M9A1B2C3D4E5F6G7H9', seq: 100,
+      source: Object.assign({}, srcBySlug('github'), { name: '部署机器人', iconSvg: SVG_DEPLOY_BOT, color: '#2563EB' }),
+      title: '生产环境部署 #129 完成',
+      body: 'main 分支已构建并部署到生产环境，耗时 3m 42s，全部健康检查通过。',
+      format: 'text', priority: 3,
+      tags: ['CI', '部署'],
+      actions: [{ type: 'open', label: '查看流水线', value: 'https://ci.example.com/pipeline/129' }],
+      click_url: 'https://ci.example.com/pipeline/129', code: null, dedup_key: 'deploy-129',
+      created_at: '2026-12-25T05:40:00Z', updated_at: '2026-12-25T05:40:00Z', expires_at: null, read_at: null
     }
   ];
 
-  const ME = { id: 1, username: 'admin', server_version: '1.2.0', ws_path: '/api/v1/ws' };
+  const ME = { id: 1, username: 'admin', server_version: '1.4.0', ws_path: '/api/v1/ws' };
+
+  /* ---------- 系统勿扰放行状态（App 设置页与通知中心共享） ---------- */
+  const DND_MODES = {
+    urgent: { label: '仅紧急消息', hint: '仅验证码 / 紧急告警等 urgent（priority 5）消息可在勿扰时弹出', min: 5 },
+    high:   { label: '高优先级及以上', hint: '高优先级（4）与紧急（5）消息可在勿扰时弹出、响铃', min: 4 },
+    all:    { label: '全部消息', hint: '所有消息均可在勿扰时弹出、响铃', min: 1 }
+  };
+  const dnd = { granted: false, mode: 'urgent', simDnd: false };
+  function dndModeCfg() { return DND_MODES[dnd.mode] || DND_MODES.urgent; }
+  function dndCanShow(priority) { return Number(priority) >= dndModeCfg().min; }
   const PAIRING = { code: '739614', expires_in: 300 };
 
   /* ---------- 基础工具 ---------- */
@@ -1579,6 +1644,10 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     icon: icon,
     brandIcon: brandIcon,
     srcIcon: srcIcon,
+    svgDataUri: svgDataUri,
+    dnd: dnd,
+    DND_MODES: DND_MODES,
+    dndCanShow: dndCanShow,
     sourceIconName: sourceIconName,
     statusbar: statusbar,
     renderMarkdown: renderMarkdown,
@@ -1676,7 +1745,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
           '<button class="a-btn a-btn-primary" id="a-login-submit" style="margin-top:16px">' + (isPair ? '配对并登录' : '登录') + '</button>' +
         '</div>' +
         '<button class="a-linkbtn a-login-alt" id="a-login-mode">' + (isPair ? '改用账号密码登录' : '使用配对码登录') + '</button>' +
-        '<p class="a-foot">自托管 · 数据只在你自己的服务器<br>v1.2.0</p>' +
+        '<p class="a-foot">自托管 · 数据只在你自己的服务器<br>v1.4.0</p>' +
       '</div>' +
     '</div>';
   }
@@ -1894,11 +1963,25 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   let shadeMode = 'shade'; // shade | lock
   let shadeCleared = false;
 
+  function dndVisible(m) { return !D.dnd.simDnd || (D.dnd.granted && D.dndCanShow(m.priority)); }
+  function dndBanner() {
+    if (!D.dnd.simDnd) return '';
+    const label = (D.DND_MODES[D.dnd.mode] || D.DND_MODES.urgent).label;
+    const text = D.dnd.granted ? '系统勿扰中 · 已放行：' + label : '系统勿扰中 · 未授权豁免，消息均静默';
+    return '<div class="a-dnd-banner"><span class="dot"></span><span class="grow">' + esc(text) + '</span></div>';
+  }
+  function dndSwitchRow() {
+    const on = D.dnd.simDnd;
+    return '<div class="a-dnd-banner" style="margin-top:0"><span class="grow">模拟系统勿扰</span>' +
+      '<button class="switch' + (on ? ' on' : '') + '" type="button" data-dnd-sim role="switch" aria-checked="' + on + '"><span></span></button></div>';
+  }
+
   function notifCard(m) {
     const code = D.extractFor(m);
     const copyAction = (m.actions || []).filter(function (a) { return a.type === 'copy'; })[0];
     const summary = D.summary(m, 1500);
     const short = summary.length > 80 ? summary.slice(0, 80) + '…' : summary;
+    const muted = !dndVisible(m);
     let btn = '';
     if (code) {
       const isKey = /^(sk_|ghp_|gho_|github_pat_|AKIA|xoxb-)/i.test(code);
@@ -1909,8 +1992,9 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       btn = '<div class="a-notif-foot"><button class="a-notif-copy" type="button" data-copy="' + esc(copyAction.value) + '">' + icon('copy', 13) + esc(copyAction.label || '复制') + '</button></div>';
     }
     const codeBlock = code ? '<div class="a-notif-code">' + esc(code) + '</div>' : '';
-    return '<div class="a-notif" data-nid="' + esc(m.id) + '">' +
-      '<div class="a-notif-top">' + D.srcIcon(m.source, 20, 5) + '<span class="grow">' + esc(m.source.name) + '</span><span class="a-notif-time">' + esc(D.fmtClock(m.created_at)) + '</span></div>' +
+    const silentTag = muted ? '<span class="dnd-tag">已静默，不弹窗</span>' : '';
+    return '<div class="a-notif' + (muted ? ' muted-dnd' : '') + '" data-nid="' + esc(m.id) + '">' +
+      '<div class="a-notif-top">' + D.srcIcon(m.source, 20, 5) + '<span class="grow">' + esc(m.source.name) + silentTag + '</span><span class="a-notif-time">' + esc(D.fmtClock(m.created_at)) + '</span></div>' +
       '<div class="a-notif-title">' + esc(m.title) + '</div>' +
       codeBlock +
       '<div class="a-notif-body' + (code ? ' weak' : '') + '">' + esc(short) + '</div>' +
@@ -1929,7 +2013,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       '<div class="a-shade-head">' +
         '<div><div class="a-shade-time">14:32</div><div class="a-shade-date">12月27日 星期日</div></div>' +
         '<div class="a-shade-tools"><span>' + (shadeCleared ? '0' : unread) + ' 条未读</span><button class="a-shade-clear" data-n="clear">全部清除</button></div>' +
-      '</div>' + list + seg +
+      '</div>' + dndBanner() + dndSwitchRow() + list + seg +
     '</div>';
   }
 
@@ -1938,6 +2022,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     const seg = '<div class="a-seg"><button data-mode="shade">通知栏</button><button data-mode="lock" class="on">锁屏</button></div>';
     return '<div class="a-shade">' +
       '<div class="a-lock-clock"><div class="a-lock-time">14:32</div><div class="a-lock-date">12月27日 星期日</div></div>' +
+      dndBanner() +
       '<div class="a-shade-list">' + msgs.map(notifCard).join('') + '</div>' +
       '<div class="a-lock-hint">上滑解锁</div>' + seg +
     '</div>';
@@ -1946,7 +2031,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   function notificationsHtml() {
     return stage(phone(shadeMode === 'shade' ? shadeHtml() : lockHtml(), 'a-screen-dark'), notes([
       ['说明', '<p>仿 HyperOS 通知卡片：白底、14px 圆角，顶部为小图标 + 来源名 + 时间，加粗标题；提取到验证码 / 密钥时卡片中部以大号等宽字体优先展示，正文摘要弱化；右下角「复制验证码 / 复制 Key」按钮点击后有复制反馈。</p>'],
-      ['演示交互', ul(['底部切换「通知栏 / 锁屏」两种形态', '「全部清除」清空通知栏（切换一下恢复）', '点卡片进入消息详情；点「复制」直接复制并提示'])]
+      ['演示交互', ul(['底部切换「通知栏 / 锁屏」两种形态', '「模拟系统勿扰」开关与设置页共享放行范围：未放行消息灰显并标注「已静默，不弹窗」', '「全部清除」清空通知栏（切换一下恢复）', '点卡片进入消息详情；点「复制」直接复制并提示'])]
     ]));
   }
 
@@ -1958,6 +2043,13 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         stageEl.innerHTML = notificationsHtml();
         notificationsBind(stageEl);
       });
+    });
+    const simBtn = stageEl.querySelector('[data-dnd-sim]');
+    if (simBtn) simBtn.addEventListener('click', function () {
+      D.dnd.simDnd = !D.dnd.simDnd;
+      D.toast(D.dnd.simDnd ? '已模拟系统勿扰，按当前放行范围过滤' : '已退出模拟系统勿扰');
+      stageEl.innerHTML = notificationsHtml();
+      notificationsBind(stageEl);
     });
     const clearBtn = stageEl.querySelector('[data-n="clear"]');
     if (clearBtn) clearBtn.addEventListener('click', function () {
@@ -2007,16 +2099,32 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     '</' + tag + '>';
   }
 
+  function dndRadioRow(mode, cfg) {
+    const on = D.dnd.mode === mode;
+    return '<div class="a-row radio-row" data-dnd-mode="' + mode + '">' +
+      '<span class="a-radio' + (on ? ' on' : '') + '"></span>' +
+      '<span class="a-row-main"><span class="a-row-label">' + esc(cfg.label) + '</span><div class="a-radio-sub">' + esc(cfg.hint) + '</div></span>' +
+    '</div>';
+  }
+
   function settingsHtml() {
     const me = D.data.me;
     const sw = '<button class="switch' + (keepAlive ? ' on' : '') + '" id="a-keep" type="button" role="switch" aria-checked="' + keepAlive + '"><span></span></button>';
+    const d = D.dnd;
+    const dCfg = D.DND_MODES[d.mode] || D.DND_MODES.urgent;
+    const permRight = d.granted
+      ? '<span class="a-status-dot"></span>&nbsp;已允许打扰'
+      : '<span class="muted">未允许</span><span style="color:var(--accent);margin-left:8px">去开启</span>';
+    const dndSummary = d.granted
+      ? '<div class="a-dnd-note"><span class="a-dnd-note-t">当前生效：</span>夜间 23:00–09:30 系统勿扰时，' + esc(dCfg.label) + '仍会弹窗、响铃。</div>'
+      : '<div class="a-dnd-note warn"><span class="a-dnd-note-t">已选择，但尚未生效：</span>请先开启上方「系统勿扰豁免权限」，否则系统勿扰时所有消息都会被静默。</div>';
     return '<div class="app-scroll">' +
       '<div class="a-head"><h1 class="a-h1">设置</h1></div>' +
       '<div class="a-group-title">账户</div>' +
       '<div class="a-group">' +
         row({ icon: 'globe', label: '服务器', right: '<span class="mono" style="font-size:12px">notice.example.com</span>', act: 'server' }) +
         row({ icon: 'user', label: '当前账号', right: esc(me.username) }) +
-        row({ icon: 'info', label: '版本', right: 'v' + esc(me.server_version) + '（App 1.2.0）' }) +
+        row({ icon: 'info', label: '版本', right: 'v' + esc(me.server_version) + '（App 1.4.0）' }) +
       '</div>' +
       '<div class="a-group-title">连接</div>' +
       '<div class="a-group">' +
@@ -2026,15 +2134,23 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       '</div>' +
       '<div class="a-group-title">系统设置与勿扰豁免</div>' +
       '<div class="a-group">' +
-        row({ icon: 'bell', label: '通知权限', sub: 'Android 13+ 需允许发送通知', right: '<span class="a-status-dot"></span>&nbsp;已开启', act: 'sys-notify' }) +
-        row({ icon: 'shield', label: '勿扰模式豁免', sub: '开启后紧急通知可在勿扰模式下弹出', right: '已允许打扰', act: 'sys-dnd' }) +
+        row({ icon: 'info', label: '通知权限', sub: 'Android 13+ 需允许发送通知', right: '<span class="a-status-dot"></span>&nbsp;已开启', act: 'sys-notify' }) +
         row({ icon: 'power', label: '电池优化', sub: '防止系统在息屏后限制后台网络', right: '无限制', act: 'sys-battery' }) +
         row({ icon: 'check', label: '自启动', sub: '允许开机后自动启动后台服务', right: '已允许', act: 'sys-autostart' }) +
       '</div>' +
+      '<div class="a-group-title">系统勿扰放行</div>' +
+      '<div class="a-group">' +
+        row({ icon: 'shield', label: '系统勿扰豁免权限', sub: d.granted ? '已允许本应用在系统勿扰时弹窗' : '未允许；开启后可在系统勿扰时按下方范围弹出通知', right: permRight, act: 'dnd-perm', chev: false }) +
+        dndRadioRow('urgent', D.DND_MODES.urgent) +
+        dndRadioRow('high', D.DND_MODES.high) +
+        dndRadioRow('all', D.DND_MODES.all) +
+      '</div>' +
+      dndSummary +
+      '<div class="a-dnd-note" style="margin-top:10px"><span class="a-dnd-note-t">与服务端免打扰的区别：</span>服务端免打扰时段（23:00–09:30）在服务器侧延迟下发、不进入系统通知渠道；本放行只决定系统勿扰模式下本应用能否弹窗，两者相互独立。</div>' +
       '<div class="a-group-title">通知渠道</div>' +
       '<div class="a-group">' +
         row({ icon: 'alert', label: '高优先级通知', sub: 'messages_high · IMPORTANCE_HIGH' }) +
-        row({ icon: 'bell', label: '普通通知', sub: 'messages_default · IMPORTANCE_DEFAULT' }) +
+        row({ icon: 'text', label: '普通通知', sub: 'messages_default · IMPORTANCE_DEFAULT' }) +
         row({ icon: 'info', label: '低优先级通知', sub: 'messages_low · IMPORTANCE_LOW（静默）' }) +
       '</div>' +
       '<div class="a-group-title">小米澎湃 OS</div>' +
@@ -2052,7 +2168,6 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 
   const SYS_INFO = {
     'sys-notify': ['通知权限', '允许万能通知在通知栏、锁屏与横幅中展示消息；Android 13 及以上需手动授予通知权限。'],
-    'sys-dnd': ['勿扰模式豁免', '把本 App 加入勿扰豁免后，紧急（urgent）通知即使在勿扰模式下也会弹出横幅并响铃；普通通知仍保持静默。'],
     'sys-battery': ['电池优化', '将电池优化设为无限制，避免系统在息屏或清理后台时冻结 WebSocket 连接。'],
     'sys-autostart': ['自启动', '允许 App 在开机后自动恢复后台连接，避免重启后收不到消息。']
   };
@@ -2078,6 +2193,51 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     stageEl.appendChild(wrap);
   }
 
+  function dndPermModal(stageEl) {
+    const old = stageEl.querySelector('.a-sys-mask');
+    if (old) old.remove();
+    const granted = D.dnd.granted;
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-mask a-sys-mask';
+    wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' +
+      '<div class="modal-head"><div><h3>勿扰模式访问权限</h3><p>系统设置 → 通知与控制中心 → 勿扰模式 → 勿扰模式访问权限</p></div>' +
+      '<button class="modal-close" type="button" data-x aria-label="关闭">' + icon('x', 16) + '</button></div>' +
+      '<div class="modal-body">' +
+        '<p class="small text-2" style="line-height:1.65">授权后，本应用可在系统勿扰模式下按所选范围弹出通知；未授权时，即使在勿扰放行范围中，消息也会被系统静默。</p>' +
+        (granted
+          ? '<p class="hint" style="margin-top:10px">当前状态：<span class="a-status-dot"></span>&nbsp;已允许打扰</p>'
+          : '<p class="hint" style="margin-top:10px">当前状态：未允许</p>') +
+      '</div>' +
+      '<div class="modal-foot">' +
+        '<button class="btn" type="button" data-x>关闭</button>' +
+        (granted
+          ? '<button class="btn" type="button" data-dnd-revoke>撤销授权</button>'
+          : '<button class="btn btn-primary" type="button" data-dnd-allow>允许</button>') +
+      '</div>' +
+    '</div>';
+    wrap.addEventListener('mousedown', function (e) { if (e.target === wrap) wrap.remove(); });
+    wrap.addEventListener('click', function (e) {
+      if (e.target.closest('[data-x]')) { wrap.remove(); return; }
+      if (e.target.closest('[data-dnd-allow]')) {
+        D.dnd.granted = true;
+        D.toast('已允许打扰，放行设置即时生效');
+        wrap.remove();
+        repaintSettings(stageEl);
+      } else if (e.target.closest('[data-dnd-revoke]')) {
+        D.dnd.granted = false;
+        D.toast('已撤销系统勿扰豁免权限');
+        wrap.remove();
+        repaintSettings(stageEl);
+      }
+    });
+    stageEl.appendChild(wrap);
+  }
+
+  function repaintSettings(stageEl) {
+    stageEl.innerHTML = settingsHtml();
+    settingsMount(stageEl);
+  }
+
   function settingsMount(stageEl) {
     const sw = stageEl.querySelector('#a-keep');
     sw.addEventListener('click', function () {
@@ -2086,6 +2246,12 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       sw.setAttribute('aria-checked', String(keepAlive));
       D.toast(keepAlive ? '已开启后台保持连接' : '已关闭后台保持连接');
     });
+    Array.prototype.forEach.call(stageEl.querySelectorAll('[data-dnd-mode]'), function (el) {
+      el.addEventListener('click', function () {
+        D.dnd.mode = el.getAttribute('data-dnd-mode');
+        repaintSettings(stageEl);
+      });
+    });
     Array.prototype.forEach.call(stageEl.querySelectorAll('[data-act]'), function (el) {
       el.addEventListener('click', function () {
         const act = el.getAttribute('data-act');
@@ -2093,6 +2259,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         else if (act === 'reconnect') D.toast('正在重新连接…');
         else if (act === 'battery') D.toast('演示：将跳转系统「电池优化」页面');
         else if (act === 'server') D.toast('演示：将回到登录页修改服务器地址');
+        else if (act === 'dnd-perm') dndPermModal(stageEl);
         else if (act.indexOf('sys-') === 0) sysModal(stageEl, act);
       });
     });
@@ -2101,8 +2268,8 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   D.registerView('app/settings', {
     title: '设置',
     render: function () { return stage(phone(settingsHtml()), notes([
-      ['说明', '<p>仿 HyperOS 设置页：白色分组卡片 + 分隔线，图标为线性 SVG。包含账户、连接、系统设置与勿扰豁免、通知渠道、澎湃 OS 保活指引。</p>'],
-      ['演示交互', ul(['「保持后台连接」开关可切换并提示', '「勿扰豁免 / 电池优化 / 自启动」等条目点击弹出系统设置说明', '「退出登录」回到登录页；「后台保活设置指引」进入指引页'])]
+      ['说明', '<p>仿 HyperOS 设置页：白色分组卡片 + 分隔线，图标为线性 SVG。包含账户、连接、系统设置与勿扰豁免、系统勿扰放行、通知渠道、澎湃 OS 保活指引。</p>'],
+      ['演示交互', ul(['「系统勿扰豁免权限」弹出模拟系统面板，允许后状态变为「已允许打扰」并即时生效', '放行范围三选一：仅紧急 / 高优先级及以上 / 全部消息，与通知中心共享状态', '「保持后台连接」开关可切换；「电池优化 / 自启动」弹出系统设置说明', '「退出登录」回到登录页；「后台保活设置指引」进入指引页'])]
     ])); },
     mount: function (stageEl) { settingsMount(stageEl); }
   });
@@ -2519,6 +2686,15 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         '<div class="field" style="margin-top:12px"><label class="label" for="w-f-pri">默认优先级</label><select class="select" id="w-f-pri">' +
           D.PRIORITY_LIST.map(function (p) { return '<option value="' + p.value + '"' + (p.value === s.default_priority ? ' selected' : '') + '>' + esc(p.label) + '（' + p.name + ' → ' + p.channel + '）</option>'; }).join('') +
           '</select></div>' +
+        '<div class="field" style="margin-top:12px"><label class="label" for="w-f-svg">SVG 图标（可选）</label>' +
+          '<textarea class="textarea mono" id="w-f-svg" rows="3" placeholder="粘贴白名单内的 SVG 源码，或读取本地 .svg 文件；留空则回退 emoji / 线性图标"></textarea>' +
+          '<div class="row-between" style="margin-top:6px;align-items:center">' +
+            '<label class="w-check"><input type="file" id="w-f-svg-file" accept=".svg,image/svg+xml"><span>读取 .svg 文件</span></label>' +
+            '<button class="btn btn-sm" type="button" id="w-f-svg-clear">清除</button>' +
+          '</div>' +
+          '<div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="muted small">预览</span><span id="w-f-svg-prev"></span><span class="hint">≤ 4096 字符；仅允许 svg/g/path/circle/rect/line 等白名单标签与属性</span></div>' +
+          '<div class="err-text hidden" id="w-f-svg-err" style="margin-top:6px"></div>' +
+        '</div>' +
         '<label class="w-check" style="margin-top:14px"><input type="checkbox" id="w-f-enabled"' + (s.enabled ? ' checked' : '') + '><span>启用该来源</span></label>' +
         '<div class="err-text hidden" id="w-f-err" style="margin-top:10px"></div>' +
       '</div>' +
@@ -2529,13 +2705,49 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     const priEl = wrap.querySelector('#w-f-pri');
     const enEl = wrap.querySelector('#w-f-enabled');
     const errEl = wrap.querySelector('#w-f-err');
+    const svgEl = wrap.querySelector('#w-f-svg');
+    svgEl.value = s.iconSvg || '';
+    const fileEl = wrap.querySelector('#w-f-svg-file');
+    const clearSvgBtn = wrap.querySelector('#w-f-svg-clear');
+    const prevEl = wrap.querySelector('#w-f-svg-prev');
+    const svgErr = wrap.querySelector('#w-f-svg-err');
     let slugEdited = isEdit;
+
+    function renderSvgPrev() {
+      const val = svgEl.value.trim();
+      prevEl.innerHTML = val
+        ? D.srcIcon({ iconSvg: val, color: s.color || '#6b7280' }, 24, 7)
+        : '<span class="src-ico" style="width:24px;height:24px;border-radius:7px" title="回退 emoji / 线性图标">' + icon('info', 13) + '</span>';
+    }
+    function validateSvg() {
+      const val = svgEl.value.trim();
+      if (val && val.length > 4096) { svgErr.textContent = 'SVG 图标不能超过 4096 字符（当前 ' + val.length + '）'; svgErr.classList.remove('hidden'); return false; }
+      svgErr.classList.add('hidden');
+      return true;
+    }
+    svgEl.addEventListener('input', function () { validateSvg(); renderSvgPrev(); });
+    fileEl.addEventListener('change', function () {
+      const f = fileEl.files && fileEl.files[0];
+      if (!f) return;
+      f.text().then(function (txt) {
+        svgEl.value = txt;
+        if (!validateSvg()) renderSvgPrev(); else renderSvgPrev();
+      }).catch(function () {
+        svgErr.textContent = '读取文件失败，请重试'; svgErr.classList.remove('hidden');
+      });
+    });
+    clearSvgBtn.addEventListener('click', function () {
+      svgEl.value = ''; fileEl.value = ''; svgErr.classList.add('hidden'); renderSvgPrev();
+    });
+    renderSvgPrev();
+
     nameEl.addEventListener('input', function () { if (!slugEdited) slugEl.value = slugify(nameEl.value); });
     slugEl.addEventListener('input', function () { slugEdited = true; });
     wrap.querySelector('#w-f-save').addEventListener('click', function () {
       function fail(msg) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
       const name = nameEl.value.trim();
       if (!name) return fail('请输入来源名称');
+      if (!validateSvg()) return;
       const raw = slugEl.value.trim();
       let base;
       if (raw) {
@@ -2549,15 +2761,16 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       const suffix = (raw && finalSlug !== raw) ? '，slug 冲突已改为 ' + finalSlug : '';
       const pri = Number(priEl.value);
       const enabled = enEl.checked;
+      const svg = svgEl.value.trim() || null;
       if (isEdit) {
-        src.name = name; src.slug = finalSlug; src.default_priority = pri; src.enabled = enabled;
+        src.name = name; src.slug = finalSlug; src.default_priority = pri; src.enabled = enabled; src.iconSvg = svg;
         closeModal(stageEl);
         repaintSources(stageEl);
         D.toast('已保存来源「' + name + '」' + suffix);
       } else {
         const id = nextSourceId();
         const token = newToken();
-        D.data.sources.push({ id: id, slug: finalSlug, name: name, icon: '', color: '#6b7280', default_priority: pri, enabled: enabled, token_prefix: token.slice(0, 10), created_at: new Date().toISOString() });
+        D.data.sources.push({ id: id, slug: finalSlug, name: name, icon: '', color: '#6b7280', iconSvg: svg, default_priority: pri, enabled: enabled, token_prefix: token.slice(0, 10), created_at: new Date().toISOString() });
         repaintSources(stageEl);
         showToken(stageEl, '来源「' + name + '」已创建', '请立即复制 Token，关闭后将不再显示完整值。', token);
         D.toast('已创建来源「' + name + '」' + suffix);
@@ -2639,7 +2852,10 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       '  -d \'{',
       '    "title": "部署完成",',
       '    "body": "v1.2 已上线",',
-      '    "source": "github"',
+      '    "source": "github",',
+      '    "source_name": "部署机器人",',
+      '    "source_icon_svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"#FFFFFF\\" stroke-width=\\"2\\"><rect x=\\"5\\" y=\\"7\\" width=\\"14\\" height=\\"11\\" rx=\\"2\\"/></svg>",',
+      '    "source_color": "#2563EB"',
       '  }\''
     ].join('\n');
   }
@@ -2686,7 +2902,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         '</div>' +
         '<div class="w-code-head" style="margin-top:14px"><span class="mono small muted">curl 推送示例</span></div>' +
         '<pre class="code-block"><code>' + esc(curlForKey(key)) + '</code></pre>' +
-        '<p class="hint" style="margin-top:10px">也可用 <code>X-API-Key: ' + esc(key) + '</code> 请求头；<code>source</code> 可选，省略时归入默认「API 推送」来源。</p>' +
+        '<p class="hint" style="margin-top:10px">也可用 <code>X-API-Key: ' + esc(key) + '</code> 请求头；<code>source</code> 可选，省略时归入默认「API 推送」来源；<code>source_name</code> / <code>source_icon_svg</code> / <code>source_color</code> 可选，覆盖该条推送的展示来源。</p>' +
       '</div>' +
       '<div class="modal-foot"><button class="btn" type="button" data-x>我已保存，关闭</button></div>');
     wrap.addEventListener('click', function (e) {
@@ -2781,7 +2997,10 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     '    "format": "markdown",',
     '    "priority": "high",',
     '    "tags": ["验证码", "github"],',
-    '    "code": "482913"',
+    '    "code": "482913",',
+    '    "source_name": "部署机器人",',
+    '    "source_icon_svg": "<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 24 24\\" fill=\\"none\\" stroke=\\"#FFFFFF\\" stroke-width=\\"2\\"><rect x=\\"5\\" y=\\"7\\" width=\\"14\\" height=\\"11\\" rx=\\"2\\"/></svg>",',
+    '    "source_color": "#2563EB"',
     '  }\''
   ].join('\n');
 
@@ -2836,7 +3055,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         '</section>' +
 
         '<section class="w-card">' +
-          '<div class="w-card-head"><h2>接入示例（curl）</h2><p>使用来源 Token 推送一条通知。</p></div>' +
+          '<div class="w-card-head"><h2>接入示例（curl）</h2><p>使用来源 Token 推送一条通知；<code>source_name</code> / <code>source_icon_svg</code> / <code>source_color</code> 为推送级展示覆盖，不修改来源本身。</p></div>' +
           '<div class="w-code-head"><span class="mono small muted">POST /api/v1/notify</span><button class="btn btn-sm" type="button" data-copy="' + esc(CURL_SEND) + '">' + icon('copy', 13) + '复制</button></div>' +
           '<pre class="code-block"><code>' + esc(CURL_SEND) + '</code></pre>' +
           '<div class="w-code-head" style="margin-top:14px"><span class="mono small muted">GET /api/v1/messages?limit=20</span><button class="btn btn-sm" type="button" data-copy="' + esc(CURL_LIST) + '">' + icon('copy', 13) + '复制</button></div>' +
@@ -2971,6 +3190,9 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     ['code', 'string', '≤ 256 字符', '有 <code>code</code> 且 <code>actions</code> 中没有 copy 动作时，自动追加 <code>{"type":"copy","label":"复制验证码","value":code}</code>'],
     ['actions', 'array', '≤ 3 个；<code>type</code> 只能为 <code>copy</code> 或 <code>open</code>；<code>label</code> ≤ 20 字符', '<code>copy.value</code> ≤ 1024 字符；<code>open.value</code> 仅允许 http / https'],
     ['click_url', 'string', 'http / https，≤ 2048 字符', '点击通知正文时打开的链接'],
+    ['source_name', 'string', '≤ 40 字符；覆盖该条消息的展示服务名，不修改 sources 表', '省略则用归属来源名称；空白视为 null'],
+    ['source_icon_svg', 'string', '≤ 4096 字符；白名单 SVG，覆盖该条消息图标', '非法标签 / 外链 / 事件属性返回 422，<code>details.field=source_icon_svg</code>'],
+    ['source_color', 'string', '<code>^#[0-9A-Fa-f]{6}$</code>；覆盖该条消息图标底色', '省略用归属来源色；非法颜色返回 422'],
     ['dedup_key', 'string', '≤ 64 字符', '同来源下存在未过期同 key 的消息时原地更新：<code>seq</code> 不变，WS 推 <code>message_update</code>，HTTP 返回 <code>200</code> 且 <code>updated: true</code>'],
     ['ttl_seconds', 'int', '60 – 2592000（秒）', '过期后不再下发、不再视为未读'],
     ['限流', '—', '默认每来源 60 次 / 分钟', '超出返回 <code>429</code>，并带 <code>Retry-After</code> 头'],
@@ -3078,7 +3300,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
           '<div class="d-crumb">文档 / 接入参考</div>' +
           '<h1>消息格式与渲染规范</h1>' +
           '<p class="d-lead">定义 <code>POST /api/v1/notify</code> 支持的四种正文格式、HTML 白名单清洗规则、字段限制，以及优先级到 Android 通知渠道的映射。</p>' +
-          '<div class="d-meta">适用于 服务端 v1.2.0 · App 1.2.0 · Web 控制台 · 对应 docs/02-架构与接口契约.md 与 contracts/ws-protocol.md</div>' +
+          '<div class="d-meta">适用于 服务端 v1.4.0 · App 1.4.0 · Web 控制台 · 对应 docs/02-架构与接口契约.md 与 contracts/ws-protocol.md</div>' +
         '</header>' +
         overviewHtml() + previewHtml() + htmlCasesHtml() + fieldsHtml() + priorityHtml() +
       '</article>' +

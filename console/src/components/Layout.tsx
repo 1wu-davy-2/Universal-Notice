@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, clearToken, getToken } from '../api';
+import BrandMark from './BrandMark';
 
 function navClass({ isActive }: { isActive: boolean }): string {
   return isActive ? 'nav-link active' : 'nav-link';
@@ -32,10 +33,7 @@ export default function Layout() {
         <div className="topbar-inner">
           <NavLink to="/" className="brand" aria-label="万能通知 控制台首页">
             <span className="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-              </svg>
+              <BrandMark size={24} />
             </span>
             <span className="brand-name">万能通知</span>
           </NavLink>

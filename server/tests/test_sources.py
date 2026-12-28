@@ -41,7 +41,7 @@ async def test_source_defaults(api):
     resp = await api.post("/api/v1/sources", json={"name": "默认来源"})
     assert resp.status_code == 201
     source = resp.json()["source"]
-    assert source["icon"] == "🔔"
+    assert source["icon"] == "📣"
     assert source["color"] == "#3B82F6"
     assert source["default_priority"] == 3
     assert re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", source["slug"])

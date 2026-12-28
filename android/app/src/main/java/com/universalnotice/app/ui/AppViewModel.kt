@@ -14,6 +14,7 @@ import com.universalnotice.app.notify.NotificationHelper
 import com.universalnotice.app.service.ConnState
 import com.universalnotice.app.service.ConnectionStateBus
 import com.universalnotice.app.service.NoticeService
+import com.universalnotice.app.util.DndBypass
 import com.universalnotice.app.util.QuietHoursValidator
 import com.universalnotice.app.util.buildQuietHoursPatch
 import com.universalnotice.app.util.isValidServerUrl
@@ -112,6 +113,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _quietHours = MutableStateFlow(QuietHoursUiState())
     val quietHours: StateFlow<QuietHoursUiState> = _quietHours
 
+    /** 系统勿扰放行范围（urgent / high / all），由本地设置映射。 */
+    private val _dndBypassMode = MutableStateFlow(DndBypass.DEFAULT_MODE)
+    val dndBypassMode: StateFlow<String> = _dndBypassMode
+
     /** 收件箱可见列表：本地 Room 数据 → 来源筛选 → 未读筛选 → 搜索结果 id 集合，按 seq 倒序。 */
     val visibleMessages: StateFlow<List<MessageDto>> = combine(
         repo.messages,
@@ -130,9 +135,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            _prefs.value = repo.prefs()
+            val initial = repo.prefs()
+            _prefs.value = initial
+            _dndBypassMode.value = DndBypass.normalizeMode(initial.dndBypassMode)
+            applyDndBypassNow()
             _ready.value = true
-            settings.flow.collect { _prefs.value = it }
+            settings.flow.collect { p ->
+                _prefs.value = p
+                _dndBypassMode.value = DndBypass.normalizeMode(p.dndBypassMode)
+            }
         }
         viewModelScope.launch {
             repo.refreshSourcesSilently()
@@ -371,6 +382,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendTestNotification() {
         NotificationHelper.showTestNotification(getApplication())
+    }
+
+    // ------------------------------------------------------------ 勿扰放行
+
+    /** 保存勿扰放行范围并立即写入通知渠道（未授权时 Helper 内部不落渠道）。 */
+    fun setDndBypassMode(mode: String) {
+        val normalized = DndBypass.normalizeMode(mode)
+        _dndBypassMode.value = normalized
+        viewModelScope.launch {
+            settings.setDndBypassMode(normalized)
+            NotificationHelper.applyDndBypass(getApplication(), normalized)
+        }
+    }
+
+    /** 启动时按本地已保存的模式应用一次渠道放行规则。 */
+    private fun applyDndBypassNow() {
+        try {
+            NotificationHelper.applyDndBypass(getApplication(), _dndBypassMode.value)
+        } catch (_: Exception) {
+        }
     }
 
     // ------------------------------------------------------------ 免打扰时段

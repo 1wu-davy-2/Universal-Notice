@@ -52,4 +52,8 @@ def summarize_pydantic_errors(exc: ValidationError) -> list[dict[str, Any]]:
 
 
 def validation_error_from_pydantic(exc: ValidationError, *, message: str = "request validation failed") -> ApiError:
-    return ApiError(422, "validation_error", message, details={"errors": summarize_pydantic_errors(exc)})
+    details: dict[str, Any] = {"errors": summarize_pydantic_errors(exc)}
+    first = next(iter(exc.errors()), None)
+    if first and first.get("loc"):
+        details["field"] = str(first["loc"][-1])
+    return ApiError(422, "validation_error", message, details=details)

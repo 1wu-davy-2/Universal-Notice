@@ -26,6 +26,11 @@ import unotify  # noqa: E402
 
 GOOD_TOKEN = "uns_test_good_token_1234567890"
 GOOD_API_KEY = "unk_test_good_apikey_1234567890"
+GOOD_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+    '<path d="M4 20V4l16 16V4" fill="none" stroke="#FFFFFF" stroke-width="3" '
+    'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+)
 
 
 class StubHandler(BaseHTTPRequestHandler):
@@ -839,7 +844,150 @@ class V11Tests(StubServerTestCase):
         self.assertIn("notify_at=2026-12-27T14:00:00Z", out)
 
     def test_version(self):
-        self.assertEqual(unotify.__version__, "1.2.0")
+        self.assertEqual(unotify.__version__, "1.4.0")
+
+
+class V13SourceOverrideTests(StubServerTestCase):
+    """v1.3：推送级来源展示覆盖（source_name / source_icon_svg / source_color）。"""
+
+    def base_argv(self):
+        return ["--url", self.url, "--token", GOOD_TOKEN]
+
+    def test_client_defaults_included_in_payload(self):
+        client = unotify.UnotifyClient(
+            self.url,
+            GOOD_TOKEN,
+            source_name="部署机器人",
+            source_icon_svg=GOOD_SVG,
+            source_color="#2563EB",
+            timeout=5,
+        )
+        client.send(title="部署完成", body="v1.3 已上线")
+        payload = self.last_request()["json"]
+        self.assertEqual(payload["source_name"], "部署机器人")
+        self.assertEqual(payload["source_icon_svg"], GOOD_SVG)
+        self.assertEqual(payload["source_color"], "#2563EB")
+
+    def test_client_without_overrides_omits_fields(self):
+        # 旧行为回归：未提供覆盖字段时 payload 不出现这些键
+        self.client.send(title="仅标题", body="b")
+        payload = self.last_request()["json"]
+        self.assertNotIn("source_name", payload)
+        self.assertNotIn("source_icon_svg", payload)
+        self.assertNotIn("source_color", payload)
+
+    def test_explicit_send_kwarg_overrides_client_default(self):
+        client = unotify.UnotifyClient(
+            self.url,
+            GOOD_TOKEN,
+            source_name="默认来源名",
+            source_color="#2563EB",
+            timeout=5,
+        )
+        client.send(title="t", body="b", source_name="覆盖来源名", source_color="#FF6900")
+        payload = self.last_request()["json"]
+        self.assertEqual(payload["source_name"], "覆盖来源名")
+        self.assertEqual(payload["source_color"], "#FF6900")
+        self.assertNotIn("source_icon_svg", payload)
+
+    def test_none_overrides_are_omitted(self):
+        client = unotify.UnotifyClient(
+            self.url,
+            GOOD_TOKEN,
+            source_name=None,
+            source_icon_svg=None,
+            source_color=None,
+            timeout=5,
+        )
+        client.send(title="t", body="b")
+        payload = self.last_request()["json"]
+        self.assertNotIn("source_name", payload)
+        self.assertNotIn("source_icon_svg", payload)
+        self.assertNotIn("source_color", payload)
+
+    def test_cli_source_override_flags(self):
+        fd, path = tempfile.mkstemp(suffix=".svg")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fp:
+                fp.write(GOOD_SVG)
+            code, out, err = self.run_cli(self.base_argv() + [
+                "send", "--title", "部署完成", "--body", "b",
+                "--source-name", "部署机器人", "--source-color", "#2563EB",
+                "--source-icon-svg-file", path, "--json",
+            ])
+            self.assertEqual(code, 0, err)
+            payload = self.last_request()["json"]
+            self.assertEqual(payload["source_name"], "部署机器人")
+            self.assertEqual(payload["source_color"], "#2563EB")
+            self.assertEqual(payload["source_icon_svg"], GOOD_SVG)
+        finally:
+            os.unlink(path)
+
+    def test_cli_missing_svg_file_exits_1(self):
+        missing = os.path.join(tempfile.gettempdir(), "definitely-missing-9f8a7b.svg")
+        code, out, err = self.run_cli(self.base_argv() + [
+            "send", "--title", "t", "--body", "b", "--source-icon-svg-file", missing,
+        ])
+        self.assertEqual(code, 1)
+        self.assertIn("读取文件失败", err)
+        self.assertEqual(self.httpd.requests, [])
+
+    def test_cli_source_override_env(self):
+        old = {k: os.environ.get(k) for k in ("UNOTIFY_SOURCE_NAME", "UNOTIFY_SOURCE_COLOR")}
+        try:
+            os.environ["UNOTIFY_SOURCE_NAME"] = "环境来源名"
+            os.environ["UNOTIFY_SOURCE_COLOR"] = "#2563EB"
+            code, out, err = self.run_cli(
+                ["send", "--title", "env", "--body", "b", "--json"],
+                env={"UNOTIFY_URL": self.url, "UNOTIFY_TOKEN": GOOD_TOKEN},
+            )
+            self.assertEqual(code, 0, err)
+            payload = self.last_request()["json"]
+            self.assertEqual(payload["source_name"], "环境来源名")
+            self.assertEqual(payload["source_color"], "#2563EB")
+            self.assertNotIn("source_icon_svg", payload)
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_cli_help_lists_new_flags(self):
+        proc = subprocess.run(
+            [sys.executable, os.path.join(HERE, "unotify.py"), "send", "--help"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        out = proc.stdout.decode("utf-8", "replace")
+        self.assertEqual(proc.returncode, 0)
+        for flag in ("--source-name", "--source-icon-svg-file", "--source-color"):
+            self.assertIn(flag, out)
+
+    def test_from_env_reads_override_env(self):
+        old = {k: os.environ.get(k) for k in
+               ("UNOTIFY_URL", "UNOTIFY_TOKEN", "UNOTIFY_SOURCE_NAME",
+                "UNOTIFY_SOURCE_ICON_SVG", "UNOTIFY_SOURCE_COLOR")}
+        try:
+            os.environ["UNOTIFY_URL"] = self.url
+            os.environ["UNOTIFY_TOKEN"] = GOOD_TOKEN
+            os.environ["UNOTIFY_SOURCE_NAME"] = "env 来源名"
+            os.environ["UNOTIFY_SOURCE_ICON_SVG"] = GOOD_SVG
+            os.environ["UNOTIFY_SOURCE_COLOR"] = "#2563EB"
+            client = unotify.UnotifyClient.from_env()
+            self.assertEqual(client.source_name, "env 来源名")
+            self.assertEqual(client.source_icon_svg, GOOD_SVG)
+            self.assertEqual(client.source_color, "#2563EB")
+            client.send(title="env svg")
+            payload = self.last_request()["json"]
+            self.assertEqual(payload["source_name"], "env 来源名")
+            self.assertEqual(payload["source_icon_svg"], GOOD_SVG)
+            self.assertEqual(payload["source_color"], "#2563EB")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 if __name__ == "__main__":

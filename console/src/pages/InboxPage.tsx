@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api, errorMessage } from '../api';
 import MessageDetail from '../components/MessageDetail';
+import SourceIcon from '../components/SourceIcon';
 import { formatRemindLabel, formatShortTime, isPending, previewText, priorityColor } from '../format';
 import type { Message, MessageQuery, Source } from '../types';
 
@@ -462,7 +463,12 @@ export default function InboxPage() {
                         <span className="msg-item-main">
                           <span className="msg-item-top">
                             <span className="msg-source">
-                              <span aria-hidden="true">{m.source.icon}</span>
+                              <SourceIcon
+                                icon={m.source.icon}
+                                iconSvg={m.source.icon_svg}
+                                color={m.source.color}
+                                size={16}
+                              />
                               <span className="msg-source-name">{m.source.name}</span>
                             </span>
                             <span className="msg-time">{formatShortTime(m.created_at)}</span>
