@@ -2,12 +2,14 @@
 
 自托管的「万能通知」：把你所有 Web 服务（邮箱验证码、Bot 生成的 API Key、AI 日报/周报、监控告警……）的通知，统一推送到一台小米手机（澎湃 OS）的原生 App 上；支持 **纯文本 / Markdown / HTML / 代码块** 推送，通知栏可 **一键复制验证码或 Key**。
 
-> 当前阶段：**服务端 / SDK / 连接器 / 控制台 / Android App 已交付**，验收通过后由 MainAgent 统一 commit + push 到 GitHub。
+> 当前版本：**v1.1.0**（2026-12-28 发布：[Releases](https://github.com/1wu-davy-2/Universal-Notice/releases/tag/v1.1.0) · [GHCR 镜像](https://ghcr.io/1wu-davy-2/universal-notice)）。支持 `text / markdown / html / code / image / auto`、发送方定时提醒（`remind_at` / `remind_after_seconds` / `remind_time`）与用户级免打扰时段（`quiet_hours`，默认窗口 23:00–09:30）；服务端 / Android / 控制台 / SDK / 部署脚本 / CI 全部同步。
 
-## 核心特性（v1 目标）
+## 核心特性（v1.1）
 
 - **一个接口，多来源接入**：每个服务一个独立来源 Token（`uns_`），可停用 / 轮换；`curl` 一行即可推。
-- **多格式**：`text` / `markdown` / `html`（服务端白名单清洗）/ `code`（等宽展示 + 复制）。
+- **多格式**：`text` / `markdown` / `html`（服务端白名单清洗）/ `code`（等宽展示 + 复制）/ `image`（http/https 图片 URL 内联渲染）/ `auto`（入库前自动判定 HTML / Markdown / 纯文本并清洗）。
+- **定时提醒**：`/api/v1/notify` 三选一字段 `remind_at` / `remind_after_seconds` / `remind_time`（如「晚 12 点到、早 09:30 提醒」）；未到点的消息暂存为 pending，调度器到点才释放并 WS 广播，不进默认列表 / 回放 / `latest_seq`（`include_scheduled=1` 可查看）。
+- **免打扰时段**：`GET/PATCH /api/v1/settings` 的 `quiet_hours`（默认 23:00–09:30 `Asia/Shanghai`，默认关闭）；窗口内到达的普通消息自动延后到窗口结束时刻再提醒，`priority=5/urgent` 豁免，显式 `remind_*` 不被改写。App 设置页与 Web 控制台均可设置。
 - **一键复制**：通知栏 Action「复制验证码 / 复制 Key」→ 透明 Activity 写剪贴板（绕开 Android 10+ 后台剪贴板限制）。
 - **实时 + 不丢消息**：Android 前台服务常驻 WebSocket，断线指数退避重连 + `since_seq` 补拉；本地 Room 缓存。
 - **澎湃 OS 适配**：App 内置「HyperOS 设置指引」页；文档给出自启动 / 省电无限制 / 锁定后台 / 锁屏与悬浮通知的完整步骤。
@@ -18,7 +20,7 @@
 
 ```
 docs/       01 调研报告 · 02 架构与接口契约 · 03 部署指南 · 04 接入指南 ·
-            05 澎湃OS 设置指南 · 06 验收清单 · 07 WorkBuddy 任务分配
+            05 澎湃OS 设置指南 · 06 验收清单 · 07 WorkBuddy 任务分配 · 08 v1.1 设计文档
 contracts/  openapi.json · ws-protocol.md          # 冻结契约，所有端以它为准
 server/     FastAPI + SQLite + WebSocket（任务 01）
 android/    Kotlin + Compose App（任务 02）
@@ -71,8 +73,11 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 | [05-小米澎湃OS设置指南](docs/05-小米澎湃OS设置指南.md) | HyperOS 自启动、后台锁定、通知与锁屏保活设置 |
 | [06-验收清单](docs/06-验收清单.md) | 逐任务可执行的验收命令与通过标准 |
 | [07-WorkBuddy任务分配](docs/07-WorkBuddy任务分配.md) | 任务拆分、并发边界、直接调用 WorkBuddy CLI 的结论 |
+| [08-v1.1-设计文档](docs/08-v1.1-设计文档.md) | v1.1 功能设计：格式扩展、定时提醒状态机与调度器、免打扰时段、迁移、端侧适配、限制 |
 | [AGENTS.md](AGENTS.md) | AI agent 部署手册：部署方式、环境变量、登录→建来源→推送 curl 链、备份 |
-| [workbuddy/README](workbuddy/README.md) | 复制即用的 4 段提示词 |
+| [contracts/openapi.json](contracts/openapi.json) · [contracts/ws-protocol.md](contracts/ws-protocol.md) | 冻结契约：REST OpenAPI、WebSocket 帧协议 |
+| [demo/index.html](demo/index.html) | 单文件 App + Web 页面 Demo（离线打开即可） |
+| [workbuddy/README](workbuddy/README.md) | 复制即用的 4 段提示词；`workbuddy/reports/` 为各阶段交付与验收报告 |
 
 ## 许可
 
