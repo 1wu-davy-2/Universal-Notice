@@ -16,9 +16,11 @@
   （``--help`` 查看完整中文说明）
 
 环境变量：
-  UNOTIFY_URL    服务地址，如 https://notice.example.com 或 http://127.0.0.1:8080
-  UNOTIFY_TOKEN  来源 Token（控制台「来源」页创建来源时只显示一次，uns_ 开头）
-  命令行 --url / --token 优先于环境变量。
+  UNOTIFY_URL      服务地址，如 https://notice.example.com 或 http://127.0.0.1:8080
+  UNOTIFY_TOKEN    来源 Token（控制台「来源」页创建来源时只显示一次，uns_ 开头）
+  UNOTIFY_API_KEY  长期推送 API Key（控制台「API Key」页创建，unk_ 开头）；与 UNOTIFY_TOKEN 互斥
+  UNOTIFY_SOURCE   可选：推送归属来源 slug（仅 API Key 推送有效）
+  命令行 --url / --token / --api-key / --source 优先于环境变量。
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ import sys
 import urllib.error
 import urllib.request
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 __all__ = ["UnotifyClient", "UnotifyError", "PRIORITY_NAMES", "main"]
 
 DEFAULT_TIMEOUT = 15  # 秒
@@ -103,17 +105,27 @@ def _parse_error_body(status, raw):
 
 
 class UnotifyClient(object):
-    """万能通知客户端（来源 Token 维度：只能推送与自检，不能读写收件箱）。"""
+    """万能通知客户端（来源 Token 或长期 API Key 维度：只能推送与自检，不能读写收件箱）。"""
 
-    def __init__(self, base_url, token=None, timeout=DEFAULT_TIMEOUT):
+    def __init__(self, base_url, token=None, *, api_key=None, source=None, timeout=DEFAULT_TIMEOUT):
         self.base_url = _normalize_base_url(base_url)
         self.token = (token or "").strip()
+        self.api_key = (api_key or "").strip()
+        self.source = (source or "").strip() or None
         self.timeout = timeout
+        if self.token and self.api_key:
+            raise ValueError("来源 Token 与 API Key 不能同时提供：请二选一")
 
     @classmethod
     def from_env(cls, timeout=DEFAULT_TIMEOUT):
-        """从环境变量 UNOTIFY_URL / UNOTIFY_TOKEN 构造客户端。"""
-        return cls(os.environ.get("UNOTIFY_URL", ""), os.environ.get("UNOTIFY_TOKEN", ""), timeout=timeout)
+        """从环境变量 UNOTIFY_URL / UNOTIFY_TOKEN / UNOTIFY_API_KEY / UNOTIFY_SOURCE 构造客户端。"""
+        return cls(
+            os.environ.get("UNOTIFY_URL", ""),
+            token=os.environ.get("UNOTIFY_TOKEN", ""),
+            api_key=os.environ.get("UNOTIFY_API_KEY", ""),
+            source=os.environ.get("UNOTIFY_SOURCE", ""),
+            timeout=timeout,
+        )
 
     # ------------------------------------------------------------------ 底层请求
     def _request(self, method, path, payload=None):
@@ -122,7 +134,9 @@ class UnotifyClient(object):
             "Accept": "application/json",
             "User-Agent": "unotify-sdk/%s" % __version__,
         }
-        if self.token:
+        if self.api_key:
+            headers["Authorization"] = "Bearer %s" % self.api_key
+        elif self.token:
             headers["Authorization"] = "Bearer %s" % self.token
         data = None
         if payload is not None:
@@ -174,6 +188,8 @@ class UnotifyClient(object):
             payload.setdefault("click_url", payload.pop("click"))
         if "ttl" in payload:
             payload.setdefault("ttl_seconds", payload.pop("ttl"))
+        if self.source:
+            payload.setdefault("source", self.source)
         if not payload.get("title") and not payload.get("body"):
             raise ValueError("title 与 body 至少提供一个非空字段")
         return self._request("POST", NOTIFY_PATH, payload)
@@ -318,6 +334,10 @@ HELP_EPILOG = """\
   # 6) 发一条内置测试通知（标题「万能通知 · 测试」+ 验证码 123456）
   python unotify.py test
 
+  # 7) 用长期 API Key 推送（与 --token 互斥；--source 可选，指定归属来源 slug）
+  set UNOTIFY_API_KEY=unk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+  python unotify.py send --title "部署完成" --body "v1.2 已上线" --source github
+
 退出码：0 成功；1 网络错误或服务端返回非 2xx；2 命令行参数错误。
 """
 
@@ -330,15 +350,19 @@ def build_parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--url", help="服务地址，覆盖环境变量 UNOTIFY_URL（如 https://notice.example.com）")
-    parser.add_argument("--token", help="来源 Token（uns_ 开头），覆盖环境变量 UNOTIFY_TOKEN")
+    parser.add_argument("--token", help="来源 Token（uns_ 开头），覆盖环境变量 UNOTIFY_TOKEN；与 --api-key 互斥")
+    parser.add_argument("--api-key", help="长期 API Key（unk_ 开头），覆盖环境变量 UNOTIFY_API_KEY；与 --token 互斥")
+    parser.add_argument("--source", help="可选：推送归属来源 slug（仅 API Key 推送有效），覆盖环境变量 UNOTIFY_SOURCE")
     parser.add_argument("--version", action="version", version="unotify.py %s" % __version__)
     sub = parser.add_subparsers(dest="command", metavar="{send,ping,test}", title="子命令")
     sub.required = True
 
     def add_conn_args(sp):
-        # 允许把 --url/--token 写在子命令后面；default=SUPPRESS 避免覆盖顶层解析结果
+        # 允许把 --url/--token/--api-key/--source 写在子命令后面；default=SUPPRESS 避免覆盖顶层解析结果
         sp.add_argument("--url", default=argparse.SUPPRESS, help="服务地址（覆盖 UNOTIFY_URL）")
-        sp.add_argument("--token", default=argparse.SUPPRESS, help="来源 Token（覆盖 UNOTIFY_TOKEN）")
+        sp.add_argument("--token", default=argparse.SUPPRESS, help="来源 Token（uns_ 开头，覆盖 UNOTIFY_TOKEN）")
+        sp.add_argument("--api-key", default=argparse.SUPPRESS, help="长期 API Key（unk_ 开头，覆盖 UNOTIFY_API_KEY）")
+        sp.add_argument("--source", default=argparse.SUPPRESS, help="归属来源 slug（可选，仅 API Key 推送有效）")
 
     # ---- send
     p_send = sub.add_parser(
@@ -406,8 +430,8 @@ def build_parser():
     # ---- ping
     p_ping = sub.add_parser(
         "ping",
-        help="校验来源 Token 是否有效",
-        description="调用 GET /api/v1/notify/ping 校验 Token 与来源状态；失败退出码 1。",
+        help="校验推送凭证（来源 Token / API Key）是否有效",
+        description="调用 GET /api/v1/notify/ping 校验凭证与来源状态；失败退出码 1。",
     )
     add_conn_args(p_ping)
     p_ping.add_argument("--json", action="store_true", help="把服务端响应原样以 JSON 打印到标准输出")
@@ -444,7 +468,7 @@ def _report_error(exc):
         except (TypeError, ValueError):
             _err("  详情：%s" % exc.details)
     if exc.status == 401:
-        _err("  提示：Token 无效或已被轮换，请到控制台「来源」页重新复制。")
+        _err("  提示：凭证无效或已被轮换/吊销。来源 Token 请到控制台「来源」页，API Key 请到「API Key」页重新获取。")
     elif exc.status == 403:
         _err("  提示：该来源已被停用，请到控制台「来源」页启用。")
     elif exc.status == 429:
@@ -519,13 +543,21 @@ def _build_send_payload(args):
 def _resolve_client(args):
     url = getattr(args, "url", None) or os.environ.get("UNOTIFY_URL", "")
     token = getattr(args, "token", None) or os.environ.get("UNOTIFY_TOKEN", "")
+    api_key = getattr(args, "api_key", None) or os.environ.get("UNOTIFY_API_KEY", "")
+    source = getattr(args, "source", None) or os.environ.get("UNOTIFY_SOURCE", "")
+    token = str(token or "").strip()
+    api_key = str(api_key or "").strip()
     if not str(url).strip():
         raise ValueError(
             "缺少服务地址：请用 --url 传入，或设置环境变量 UNOTIFY_URL（如 https://notice.example.com）"
         )
-    if not str(token).strip():
-        raise ValueError("缺少来源 Token：请用 --token 传入，或设置环境变量 UNOTIFY_TOKEN（uns_ 开头）")
-    return UnotifyClient(url, token)
+    if token and api_key:
+        raise ValueError("来源 Token 与 API Key 不能同时提供：请二选一（--token/--api-key 或对应环境变量）")
+    if not token and not api_key:
+        raise ValueError(
+            "缺少推送凭证：请用 --token 或 --api-key 传入，或设置环境变量 UNOTIFY_TOKEN / UNOTIFY_API_KEY"
+        )
+    return UnotifyClient(url, token=token, api_key=api_key or None, source=source or None)
 
 
 def _print_send_result(resp, as_json):

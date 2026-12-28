@@ -1,4 +1,7 @@
 import type {
+  ApiKeyCreateRequest,
+  ApiKeyList,
+  ApiKeyWithKey,
   LoginResponse,
   Me,
   Message,
@@ -266,6 +269,25 @@ export const api = {
       `/api/v1/sources/${encodeURIComponent(String(id))}/rotate-token`,
       { method: 'POST' },
     );
+  },
+
+  // ---- API Key（长期推送凭证） ----
+  listApiKeys(): Promise<ApiKeyList> {
+    return request<ApiKeyList>('/api/v1/api-keys');
+  },
+
+  createApiKey(payload: ApiKeyCreateRequest): Promise<ApiKeyWithKey> {
+    return request<ApiKeyWithKey>('/api/v1/api-keys', { method: 'POST', body: payload });
+  },
+
+  rotateApiKey(id: number): Promise<ApiKeyWithKey> {
+    return request<ApiKeyWithKey>(`/api/v1/api-keys/${encodeURIComponent(String(id))}/rotate`, {
+      method: 'POST',
+    });
+  },
+
+  deleteApiKey(id: number): Promise<void> {
+    return request<void>(`/api/v1/api-keys/${encodeURIComponent(String(id))}`, { method: 'DELETE' });
   },
 
   // ---- 消息 ----

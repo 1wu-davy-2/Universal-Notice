@@ -2,11 +2,14 @@
 
 自托管的「万能通知」：把你所有 Web 服务（邮箱验证码、Bot 生成的 API Key、AI 日报/周报、监控告警……）的通知，统一推送到一台小米手机（澎湃 OS）的原生 App 上；支持 **纯文本 / Markdown / HTML / 代码块** 推送，通知栏可 **一键复制验证码或 Key**。
 
-> 当前版本：**v1.1.0**（2026-12-28 发布：[Releases](https://github.com/1wu-davy-2/Universal-Notice/releases/tag/v1.1.0) · [GHCR 镜像](https://ghcr.io/1wu-davy-2/universal-notice)）。支持 `text / markdown / html / code / image / auto`、发送方定时提醒（`remind_at` / `remind_after_seconds` / `remind_time`）与用户级免打扰时段（`quiet_hours`，默认窗口 23:00–09:30）；服务端 / Android / 控制台 / SDK / 部署脚本 / CI 全部同步。
+> 当前版本：**v1.2.0**（2026-12-28 发布：[Releases](https://github.com/1wu-davy-2/Universal-Notice/releases/tag/v1.2.0) · [GHCR 镜像](https://ghcr.io/1wu-davy-2/universal-notice)）。支持 `text / markdown / html / code / image / auto`、发送方定时提醒（`remind_at` / `remind_after_seconds` / `remind_time`）、用户级免打扰时段（`quiet_hours`，默认窗口 23:00–09:30），以及长期 API Key（`unk_`）推送；服务端 / Android / 控制台 / SDK / 部署脚本 / CI 全部同步。
 
-## 核心特性（v1.1）
+## 核心特性（v1.2）
 
 - **一个接口，多来源接入**：每个服务一个独立来源 Token（`uns_`），可停用 / 轮换；`curl` 一行即可推。
+- **API Key 长期推送**：控制台可创建长期 API Key（`unk_`），用 `Authorization: Bearer unk_...` 或 `X-API-Key` 头推送；可选 `source` 归属来源，缺省归入自动创建的「API 推送」来源；支持轮换 / 软吊销与最近使用时间。
+- **收件箱分类与验证码优先展示**：按消息 tags 聚合分类筛选（前 6~8 类、带计数）；通知内置正则提取中英文验证码、字母前缀码与常见密钥，提取到的验证码在通知首行优先展示并一键复制。
+- **品牌视觉与底栏导航**：品牌橙 `#FF6900` 母版图标；App 底部三 tab 导航（收件箱 / 指引 / 设置）；设置页关联系统通知权限、勿扰豁免、紧急通知渠道、电池优化与后台保活指引。
 - **多格式**：`text` / `markdown` / `html`（服务端白名单清洗）/ `code`（等宽展示 + 复制）/ `image`（http/https 图片 URL 内联渲染）/ `auto`（入库前自动判定 HTML / Markdown / 纯文本并清洗）。
 - **定时提醒**：`/api/v1/notify` 三选一字段 `remind_at` / `remind_after_seconds` / `remind_time`（如「晚 12 点到、早 09:30 提醒」）；未到点的消息暂存为 pending，调度器到点才释放并 WS 广播，不进默认列表 / 回放 / `latest_seq`（`include_scheduled=1` 可查看）。
 - **免打扰时段**：`GET/PATCH /api/v1/settings` 的 `quiet_hours`（默认 23:00–09:30 `Asia/Shanghai`，默认关闭）；窗口内到达的普通消息自动延后到窗口结束时刻再提醒，`priority=5/urgent` 豁免，显式 `remind_*` 不被改写。App 设置页与 Web 控制台均可设置。
@@ -20,7 +23,8 @@
 
 ```
 docs/       01 调研报告 · 02 架构与接口契约 · 03 部署指南 · 04 接入指南 ·
-            05 澎湃OS 设置指南 · 06 验收清单 · 07 WorkBuddy 任务分配 · 08 v1.1 设计文档
+            05 澎湃OS 设置指南 · 06 验收清单 · 07 WorkBuddy 任务分配 · 08 v1.1 设计文档 ·
+            09 v1.2 设计文档
 contracts/  openapi.json · ws-protocol.md          # 冻结契约，所有端以它为准
 server/     FastAPI + SQLite + WebSocket（任务 01）
 android/    Kotlin + Compose App（任务 02）
@@ -39,7 +43,7 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 4. **部署上线**：按 `docs/03-部署指南.md` 在服务器 `docker compose up -d --build`，得到 `https://<你的域名>`。
 5. **接入**：按 `docs/04-接入指南.md` 创建来源并推送；按 `docs/05-小米澎湃OS设置指南.md` 在手机上完成保活设置。
 
-## 部署产物与镜像（v1.1）
+## 部署产物与镜像（v1.2）
 
 - **GitHub Releases 构建产物**：推送 `v*` 标签或手动触发 Release 工作流后，在
   [Releases](https://github.com/1wu-davy-2/Universal-Notice/releases) 下载：debug APK、控制台 dist zip、SDK zip、
@@ -74,6 +78,7 @@ workbuddy/  tasks/ 四个自包含任务包 · reports/ 交付报告
 | [06-验收清单](docs/06-验收清单.md) | 逐任务可执行的验收命令与通过标准 |
 | [07-WorkBuddy任务分配](docs/07-WorkBuddy任务分配.md) | 任务拆分、并发边界、直接调用 WorkBuddy CLI 的结论 |
 | [08-v1.1-设计文档](docs/08-v1.1-设计文档.md) | v1.1 功能设计：格式扩展、定时提醒状态机与调度器、免打扰时段、迁移、端侧适配、限制 |
+| [09-v1.2-设计文档](docs/09-v1.2-设计文档.md) | v1.2 功能设计：品牌视觉、登录页、收件箱分类、验证码提取、底栏导航、系统设置与勿扰豁免、API Key 模型与鉴权、迁移 v2→v3、适配与限制 |
 | [AGENTS.md](AGENTS.md) | AI agent 部署手册：部署方式、环境变量、登录→建来源→推送 curl 链、备份 |
 | [contracts/openapi.json](contracts/openapi.json) · [contracts/ws-protocol.md](contracts/ws-protocol.md) | 冻结契约：REST OpenAPI、WebSocket 帧协议 |
 | [demo/index.html](demo/index.html) | 单文件 App + Web 页面 Demo（离线打开即可） |

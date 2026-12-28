@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -63,41 +65,45 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.universalnotice.app.data.MessageDto
+import com.universalnotice.app.notify.CodeExtractor
 import com.universalnotice.app.service.ConnState
+import com.universalnotice.app.util.MessageCategories
 import com.universalnotice.app.util.PlainText
 import com.universalnotice.app.util.formatIsoLocal
 import kotlinx.coroutines.flow.collectLatest
 
 /**
- * 收件箱：顶部连接状态 + 刷新；来源筛选 chips（含"全部"）+ 未读开关 + 搜索；
- * 消息卡片（来源 emoji/名称、时间、标题、两行摘要、未读点、优先级色条、删除按钮）；滑到底加载更多；空态。
+ * 收件箱：顶部连接状态 + 刷新；分类 chips（全部 + tags 聚合，带计数，可横向滚动）+ 未读开关 + 搜索；
+ * 消息卡片（来源 emoji/名称、时间、标题、两行摘要、未读点、验证码 chip、优先级色条、删除按钮）；
+ * 滑到底加载更多；空态区分「没有消息」与「当前分类 / 搜索无结果」。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InboxScreen(
     vm: AppViewModel,
-    onOpenMessage: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenMessage: (String) -> Unit
 ) {
     val messages by vm.visibleMessages.collectAsStateWithLifecycle()
-    val sources by vm.sources.collectAsStateWithLifecycle()
     val connState by vm.connState.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val loadingMore by vm.loadingMore.collectAsStateWithLifecycle()
     val hasMore by vm.hasMore.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
     val authExpired by vm.authExpired.collectAsStateWithLifecycle()
-    val sourceFilter by vm.sourceFilter.collectAsStateWithLifecycle()
     val unreadOnly by vm.unreadOnly.collectAsStateWithLifecycle()
     val searchInput by vm.searchInput.collectAsStateWithLifecycle()
     val searchActive by vm.searchActive.collectAsStateWithLifecycle()
 
     val focusManager = LocalFocusManager.current
     var pendingDelete by remember { mutableStateOf<MessageDto?>(null) }
+    var categoryFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         vm.refresh()
     }
+
+    val categories = MessageCategories.fromMessages(messages)
+    val filtered = messages.filter { categoryFilter == null || it.tags.contains(categoryFilter) }
 
     Scaffold(
         topBar = {
@@ -106,9 +112,6 @@ fun InboxScreen(
                 actions = {
                     IconButton(onClick = { vm.refresh() }) {
                         Icon(imageVector = Icons.Filled.Refresh, contentDescription = "刷新")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(imageVector = Icons.Filled.Settings, contentDescription = "设置")
                     }
                 }
             )
@@ -190,7 +193,7 @@ fun InboxScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "搜索结果：${messages.size} 条",
+                        text = "搜索结果：${filtered.size} 条",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -200,7 +203,7 @@ fun InboxScreen(
                 }
             }
 
-            // ---------------- 来源筛选 chips + 未读开关
+            // ---------------- 分类 chips（tags 聚合，带计数）+ 未读开关
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -210,17 +213,17 @@ fun InboxScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
-                    selected = sourceFilter == null,
-                    onClick = { vm.setSourceFilter(null) },
+                    selected = categoryFilter == null,
+                    onClick = { categoryFilter = null },
                     label = { Text("全部") }
                 )
-                sources.forEach { source ->
+                categories.forEach { (tag, count) ->
                     FilterChip(
-                        selected = sourceFilter == source.id,
+                        selected = categoryFilter == tag,
                         onClick = {
-                            vm.setSourceFilter(if (sourceFilter == source.id) null else source.id)
+                            categoryFilter = if (categoryFilter == tag) null else tag
                         },
-                        label = { Text("${source.icon} ${source.name}") }
+                        label = { Text("$tag · $count") }
                     )
                 }
                 FilterChip(
@@ -266,11 +269,21 @@ fun InboxScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchActive) {
-                            "没有匹配的通知"
-                        } else {
-                            "暂无通知，去控制台生成来源 Token 推一条试试"
-                        },
+                        text = "暂无通知，去控制台生成来源 Token 推一条试试",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "当前分类 / 搜索没有匹配的通知",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -278,7 +291,7 @@ fun InboxScreen(
                 }
             } else {
                 val listState = rememberLazyListState()
-                LaunchedEffect(listState, hasMore, messages.size) {
+                LaunchedEffect(listState, hasMore, filtered.size) {
                     snapshotFlow {
                         val info = listState.layoutInfo
                         val lastIndex = info.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -297,7 +310,7 @@ fun InboxScreen(
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(items = messages, key = { it.id }) { msg ->
+                    items(items = filtered, key = { it.id }) { msg ->
                         MessageCard(
                             msg = msg,
                             onClick = { onOpenMessage(msg.id) },
@@ -328,7 +341,7 @@ fun InboxScreen(
                                 }
                             }
                         }
-                    } else if (messages.isNotEmpty()) {
+                    } else if (filtered.isNotEmpty()) {
                         item(key = "footer-end") {
                             Box(
                                 modifier = Modifier
@@ -382,6 +395,13 @@ private fun MessageCard(
     val accent = parseColorSafe(source?.color)
     val unread = msg.readAt == null
     val titleWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal
+    // image 正文是图片 URL，不参与验证码提取，避免 URL 路径被误判为编码
+    val extractableBody = if (PlainText.normalizeFormat(msg.format) == "image") {
+        ""
+    } else {
+        PlainText.summary(msg.body, msg.format)
+    }
+    val code = CodeExtractor.extractFor(msg.code, msg.title, extractableBody)
 
     Card(
         modifier = Modifier
@@ -446,6 +466,20 @@ private fun MessageCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!code.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "验证码 $code",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 if (msg.tags.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Row(

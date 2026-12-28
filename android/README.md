@@ -1,7 +1,16 @@
 # 万能通知 Android 客户端
 
 Kotlin + Jetpack Compose + 常驻 WebSocket 的前台服务，配套 `server/`（FastAPI）使用。
-当前版本 **1.1.0**（`versionCode = 2`）。接口与行为契约见仓库根 `docs/02-架构与接口契约.md`（§5）、`contracts/openapi.json`、`contracts/ws-protocol.md`。
+当前版本 **1.2.0**（`versionCode = 3`）。接口与行为契约见仓库根 `docs/02-架构与接口契约.md`（§5）、`contracts/openapi.json`、`contracts/ws-protocol.md`。
+
+## v1.2 增量
+
+- **品牌与图标**：品牌橙 `#FF6900`；启动前景按母版重画（白铃铛 + 右上缺口圆 + 白点）；主题浅色 / 深色主色改为品牌橙。
+- **底部导航**：已登录后为「收件箱 / 指引 / 设置」三 tab；详情页隐藏底栏；设置作为 tab 无返回箭头；HyperOS 指引作为「指引」tab。
+- **收件箱分类**：顶部「全部」+ tags 聚合分类 chips（按次数降序前 8 个，带计数，横向可滚），可与搜索叠加；卡片展示验证码 chip，未读粗体 + 圆点。
+- **验证码 / 密钥提取**：扩充中英文关键词、字母前缀码与常见密钥格式（`sk-` / `sk_live_` / `sk_test_` / `ghp_` / `gho_` / `github_pat_` / `AKIA` / `xoxb-`）；显式 `code` 字段优先。
+- **紧急通知渠道**：新增 `messages_urgent`（IMPORTANCE_HIGH，可绕过勿扰），priority 5 走该渠道；提取到验证码时通知正文首行 `验证码：<code>`，shortText 优先展示验证码，动作「复制验证码」。
+- **系统设置与勿扰豁免**：设置页新增通知权限 / 勿扰豁免 / 紧急渠道 / 电池优化入口，返回页面时刷新状态；跳转全部 try/catch 兜底。
 
 ## v1.1 增量
 
@@ -27,8 +36,9 @@ Kotlin + Jetpack Compose + 常驻 WebSocket 的前台服务，配套 `server/`�
 export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk      # 或在 android/local.properties 写 sdk.dir（该文件不入库）
 
-# 2) 单元测试（纯 JVM 测试：CodeExtractorTest / PlainTextTest / MessageSummaryTest /
-#    ImageHtmlTest / QuietHoursTest / UrlsTest / NotifyIdsTest / ReconnectPolicyTest）
+# 2) 单元测试（纯 JVM 测试：CodeExtractorTest / MessageCategoriesTest / SystemSettingsTest /
+#    PlainTextTest / MessageSummaryTest / ImageHtmlTest / QuietHoursTest / UrlsTest /
+#    NotifyIdsTest / ReconnectPolicyTest）
 gradle -p android testDebugUnitTest
 
 # 3) 打 debug APK
@@ -66,19 +76,21 @@ android/
 │       │   │   ├── data/      Models / ApiClient / AppSettings / AppDb / Repository
 │       │   │   ├── service/   ConnectionState / WsConnection / NoticeService
 │       │   │   ├── notify/    NotificationHelper / CodeExtractor
-│       │   │   ├── util/      PlainText / Urls / Time / NotifyIds / ReconnectPolicy / ImageHtml / QuietHours
+│       │   │   ├── util/      PlainText / Urls / Time / NotifyIds / ReconnectPolicy / ImageHtml /
+│       │   │   │              QuietHours / MessageCategories / SystemSettings
 │       │   │   └── ui/        AppViewModel / UniversalNoticeApp / Theme / LoginScreen /
 │       │   │                  InboxScreen / DetailScreen / SettingsScreen / HyperOsGuideScreen
 │       │   └── res/           drawable(通知小图标/启动图标前景) · mipmap-anydpi-v26 · values
-│       └── test/java/com/universalnotice/app/   CodeExtractor / PlainText / MessageSummary / ImageHtml /
-│                                               QuietHours / Urls / NotifyIds / ReconnectPolicy 测试
+│       └── test/java/com/universalnotice/app/   CodeExtractor / MessageCategories / SystemSettings /
+│                                               PlainText / MessageSummary / ImageHtml / QuietHours /
+│                                               Urls / NotifyIds / ReconnectPolicy 测试
 ```
 
 ## 行为要点
 
 - **深链**：`unotify://message/{id}`，也支持 Intent extra `message_id`（`MainActivity.onCreate` 与 `onNewIntent`）。
 - **前台服务**：`NoticeService`（`foregroundServiceType="dataSync"`，常驻通知渠道 `connection`，`START_STICKY`），断线退避 `1,2,4,8,16,30,60s ±20%`，每 25s 应用层 ping，60s 无帧主动重连，网络恢复立即重连；`hello` 后按 `after_seq` 补拉。
-- **通知**：消息通知 ID = `seq`；常驻连接通知使用保留的高位固定 ID（`NotifyIds.CONNECTION_NOTIFICATION_ID`），避免与自增 seq 冲突；渠道按优先级映射 `messages_low / messages_default / messages_high`；正文为纯文本摘要（Markdown 去标记 / HTML 去标签，≤1500 字）；action 最多 3 个。各 PendingIntent requestCode 按消息 seq 派生，避免 `FLAG_UPDATE_CURRENT` 互相覆盖 extras。
+- **通知**：消息通知 ID = `seq`；常驻连接通知使用保留的高位固定 ID（`NotifyIds.CONNECTION_NOTIFICATION_ID`），避免与自增 seq 冲突；渠道按优先级映射 `messages_low / messages_default / messages_high / messages_urgent`（priority 5 紧急渠道，可绕过勿扰）；正文为纯文本摘要（Markdown 去标记 / HTML 去标签，≤1500 字）；提取到验证码时正文首行优先展示 `验证码：<code>`；action 最多 3 个。各 PendingIntent requestCode 按消息 seq 派生，避免 `FLAG_UPDATE_CURRENT` 互相覆盖 extras。
 - **复制动作**：通知按钮 → `PendingIntent.getActivity` → 透明 `CopyActivity`（读 `label/value` → 写剪贴板 → Toast「已复制：value」→ finish）。**不使用** BroadcastReceiver 在后台写剪贴板。
 - **HTML 正文**：WebView 关闭 JavaScript / DOM Storage / 文件访问 / 内容访问 / 网络图片与网络加载，仅 `loadDataWithBaseURL(null, wrapped, "text/html", "utf-8", null)`。
 - **image 正文**：WebView 同样关闭 JS / DOM Storage / 文件访问，但仅本条格式放开网络图片与网络加载（`blockNetworkImage=false` / `blockNetworkLoads=false`）；URL 先转义 `& " < >` 再拼进 `<img src=…>`，模板带 viewport 与深浅色背景；非 http/https URL 退回纯文本展示。

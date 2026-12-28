@@ -55,7 +55,7 @@ def test_ws_hello_sync_complete_ping_pong_and_errors(tmp_path):
         with client.websocket_connect(WS_PATH, headers=auth_header(token)) as ws:
             assert ws.receive_json() == {
                 "type": "hello",
-                "server_version": "1.1.0",
+                "server_version": "1.2.0",
                 "latest_seq": 0,
                 "ping_interval": 25,
             }

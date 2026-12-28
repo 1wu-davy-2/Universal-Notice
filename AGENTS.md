@@ -162,6 +162,36 @@ curl -s http://127.0.0.1:8080/healthz        # 健康检查
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/api/v1/notify/ping   # 无 Token → 401
 ```
 
+### 4.5 创建 API Key 并用它推送通知（v1.2，可选）
+
+除来源 Token（`uns_`）外，v1.2 支持长期 API Key（`unk_`）推送；**管理接口仍需会话 Token（`un_`）**，推送入口可用 API Key。
+
+```bash
+# 1) 先按 4.1 登录拿会话 Token，再创建 API Key
+curl -s -X POST http://127.0.0.1:8080/api/v1/api-keys \
+  -H "Authorization: Bearer <un_ 会话 Token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"CI 机器人"}'
+# 响应：{"api_key":{"id":1,"name":"CI 机器人","key_prefix":"unk_AbCdEfg...","created_at":"...","last_used_at":null},"key":"unk_xxxxxxxx"}
+# 明文 key 只显示这一次；泄漏即到控制台轮换 / 吊销。
+
+# 2) 用 API Key 推送（Bearer 头）
+curl -s -X POST http://127.0.0.1:8080/api/v1/notify \
+  -H "Authorization: Bearer unk_xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"部署完成","body":"v1.2 已上线","source":"github"}'
+
+# 等价写法：X-API-Key 头（与 Bearer 二选一）
+curl -s -X POST http://127.0.0.1:8080/api/v1/notify \
+  -H "X-API-Key: unk_xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"部署完成","body":"v1.2 已上线"}'
+```
+
+- `source` 可选：按 slug 归到指定来源；省略时归入默认来源 `api`（不存在自动创建：名「API 推送」、图标 🔑、品牌橙 `#FF6900`）。
+- 管理：`GET /api/v1/api-keys` 列表；`POST /api/v1/api-keys/{id}/rotate` 轮换（旧 key 立即失效）；`DELETE /api/v1/api-keys/{id}` 软吊销。
+- API Key 仅用于推送（`/api/v1/notify`、`/api/v1/notify/ping`），不能登录控制台或访问 session 接口；`uns_` 来源 Token 与 `un_` 会话 Token 行为不变。
+
 ---
 
 ## 5. 备份与运维

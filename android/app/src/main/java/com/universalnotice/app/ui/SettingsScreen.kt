@@ -42,8 +42,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import android.widget.Toast
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.universalnotice.app.service.ConnState
+import com.universalnotice.app.util.SystemSettings
+import com.universalnotice.app.util.SystemSettingsLabels
 import com.universalnotice.app.util.formatMillisLocal
 
 /**
@@ -54,7 +58,7 @@ import com.universalnotice.app.util.formatMillisLocal
 @Composable
 fun SettingsScreen(
     vm: AppViewModel,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     onOpenHyperOs: () -> Unit
 ) {
     val prefs by vm.prefs.collectAsStateWithLifecycle()
@@ -62,13 +66,31 @@ fun SettingsScreen(
     val lastFrameAt by vm.lastFrameAt.collectAsStateWithLifecycle()
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
+    var notifEnabled by remember { mutableStateOf(false) }
+    var dndGranted by remember { mutableStateOf(false) }
+    var batteryIgnoring by remember { mutableStateOf(false) }
+
+    fun refreshSystemSettings() {
+        notifEnabled = SystemSettings.areNotificationsEnabled(context)
+        dndGranted = SystemSettings.isNotificationPolicyAccessGranted(context)
+        batteryIgnoring = SystemSettings.isIgnoringBatteryOptimizations(context)
+    }
+
+    // 从系统设置页返回时刷新状态（ON_RESUME，纯副作用）
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        refreshSystemSettings()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("设置") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
                     }
                 }
             )
@@ -137,6 +159,16 @@ fun SettingsScreen(
             )
 
             QuietHoursSection(vm)
+
+            SystemSettingsSection(
+                notifEnabled = notifEnabled,
+                dndGranted = dndGranted,
+                batteryIgnoring = batteryIgnoring,
+                onOpenNotificationSettings = { SystemSettings.openAppNotificationSettings(context) },
+                onOpenPolicyAccess = { SystemSettings.openNotificationPolicyAccessSettings(context) },
+                onOpenUrgentChannel = { SystemSettings.openUrgentChannelSettings(context) },
+                onRequestIgnoreBattery = { SystemSettings.requestIgnoreBatteryOptimizations(context) }
+            )
 
             SectionTitle("后台保活")
             OutlinedButton(
@@ -325,6 +357,85 @@ private fun QuietHoursSection(vm: AppViewModel) {
             Button(onClick = { vm.saveQuietHours() }, enabled = !state.saving) {
                 Text(if (state.saving) "保存中…" else "保存")
             }
+        }
+    }
+}
+
+@Composable
+private fun SystemSettingsSection(
+    notifEnabled: Boolean,
+    dndGranted: Boolean,
+    batteryIgnoring: Boolean,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenPolicyAccess: () -> Unit,
+    onOpenUrgentChannel: () -> Unit,
+    onRequestIgnoreBattery: () -> Unit
+) {
+    SectionTitle("系统设置与勿扰豁免")
+
+    SettingEntryRow(
+        title = "通知权限",
+        state = SystemSettingsLabels.notificationLabel(notifEnabled),
+        hint = "关闭后本应用不会在通知栏弹出消息",
+        actionLabel = "去设置",
+        onClick = onOpenNotificationSettings
+    )
+    SettingEntryRow(
+        title = "勿扰模式豁免",
+        state = SystemSettingsLabels.dndLabel(dndGranted),
+        hint = "开启后紧急通知（urgent）可在勿扰模式下弹出",
+        actionLabel = "去设置",
+        onClick = onOpenPolicyAccess
+    )
+    SettingEntryRow(
+        title = "紧急通知渠道",
+        state = null,
+        hint = "查看「紧急通知」渠道的提示方式、锁屏与绕过勿扰设置",
+        actionLabel = "去渠道",
+        onClick = onOpenUrgentChannel
+    )
+    SettingEntryRow(
+        title = "电池优化",
+        state = SystemSettingsLabels.batteryLabel(batteryIgnoring),
+        hint = "受限后系统可能休眠本应用的后台连接，导致收消息延迟",
+        actionLabel = "去设置",
+        onClick = onRequestIgnoreBattery
+    )
+}
+
+@Composable
+private fun SettingEntryRow(
+    title: String,
+    state: String?,
+    hint: String?,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            if (!hint.isNullOrBlank()) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!state.isNullOrBlank()) {
+                Text(
+                    text = state,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        OutlinedButton(onClick = onClick) {
+            Text(actionLabel)
         }
     }
 }

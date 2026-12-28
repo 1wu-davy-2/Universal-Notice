@@ -660,6 +660,126 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001
         check("v1.1 段落异常", False, repr(e))
 
+    # ---------- 10. v1.2：长期 API Key 推送 ----------
+    section("10. v1.2 新特性（长期 API Key：创建 / 列表 / 轮换 / 吊销 / 推送）")
+    try:
+        st, j, _ = http("GET", "/api/v1/api-keys")
+        check("GET /api-keys 无 Token -> 401", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
+        st, j, _ = http("GET", "/api/v1/api-keys", token=token)
+        base_count = len(j.get("items", [])) if isinstance(j, dict) else -1
+        check("GET /api-keys 列表 -> 200 items 数组", st == 200 and isinstance(j, dict) and isinstance(j.get("items"), list), f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/api-keys", {"name": "   "}, token=token)
+        check("创建 API Key 空名称 -> 422 validation_error", st == 422 and err_code(j) == "validation_error", f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/api-keys", {"name": "x" * 41}, token=token)
+        check("创建 API Key 名称超 40 -> 422", st == 422, f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/api-keys", {"name": f"验收 Key {suffix}"}, token=token)
+        ak = j.get("api_key") if isinstance(j, dict) else None
+        key1 = j.get("key") if isinstance(j, dict) else None
+        ak_id = ak.get("id") if isinstance(ak, dict) else None
+        check("创建 API Key -> 201 + unk_ 明文一次 + 前缀=key[:10] + last_used_at=null 且不回传明文/哈希",
+              st == 201 and isinstance(key1, str) and key1.startswith("unk_") and len(key1) > 30
+              and isinstance(ak, dict) and ak.get("name") == f"验收 Key {suffix}" and ak.get("key_prefix") == key1[:10]
+              and ak.get("created_at") and ak.get("last_used_at") is None and "key" not in ak and "key_hash" not in ak,
+              f"{st} keys={list(j.keys()) if isinstance(j, dict) else j}")
+        st, j, _ = http("GET", "/api/v1/api-keys", token=token)
+        items = j.get("items", []) if isinstance(j, dict) else []
+        mine = next((x for x in items if x.get("id") == ak_id), None)
+        check("API Key 列表包含新 Key 且无明文/哈希字段",
+              st == 200 and len(items) == base_count + 1 and bool(mine) and mine.get("key_prefix") == key1[:10]
+              and all(("key" not in x and "key_hash" not in x) for x in items),
+              f"{st} {items[-1:] if items else []}")
+        st, j, _ = http("GET", "/api/v1/api-keys", token=key1)
+        check("API Key 不能访问 session 接口（/api-keys -> 401）", st == 401, f"{st} {j}")
+        st, j, _ = http("GET", "/api/v1/sources", token=key1)
+        check("API Key 不能访问 session 接口（/sources -> 401）", st == 401, f"{st} {j}")
+        st, j, _ = http("GET", "/api/v1/notify/ping", token=key1)
+        ping_src = j.get("source") if isinstance(j, dict) else None
+        check("API Key ping -> 200 ok + 默认来源 api（API 推送 / 🔑 / #FF6900 / priority=3）",
+              st == 200 and j.get("ok") is True and isinstance(ping_src, dict) and ping_src.get("slug") == "api"
+              and ping_src.get("name") == "API 推送" and ping_src.get("icon") == "🔑" and ping_src.get("color") == "#FF6900"
+              and ping_src.get("default_priority") == 3,
+              f"{st} {j}")
+
+        # API Key 推送：默认来源 api
+        t_api = f"api-default-{suffix}"
+        st, j, _ = http("POST", "/api/v1/notify", {"title": t_api, "body": "hello from api key"}, token=key1)
+        api_msg_id = j.get("id") if isinstance(j, dict) else None
+        check("API Key 推送（Authorization: Bearer unk_）默认来源 -> 201", st == 201 and isinstance(api_msg_id, str), f"{st} {j}")
+        st, msg, _ = http("GET", f"/api/v1/messages/{api_msg_id}", token=token)
+        msrc = msg.get("source") if isinstance(msg, dict) else None
+        check("API Key 默认来源消息：source.slug=api / 优先级=3",
+              st == 200 and isinstance(msrc, dict) and msrc.get("slug") == "api" and msg.get("priority") == 3,
+              json.dumps(msg, ensure_ascii=False)[:260] if isinstance(msg, dict) else str(msg))
+        st, j, _ = http("GET", "/api/v1/api-keys", token=token)
+        mine = next((x for x in (j.get("items", []) if isinstance(j, dict) else []) if x.get("id") == ak_id), None)
+        check("成功推送后 last_used_at 被更新", st == 200 and bool(mine) and bool(mine.get("last_used_at")), f"{st} {mine}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"api-xkey-{suffix}", "body": "via X-API-Key", "priority": "high"},
+                        headers={"X-API-Key": key1})
+        xkey_id = j.get("id") if isinstance(j, dict) else None
+        st2, msg, _ = http("GET", f"/api/v1/messages/{xkey_id}", token=token)
+        check("API Key 推送（X-API-Key 头）+ priority=high -> 201 且 priority=4",
+              st == 201 and st2 == 200 and msg.get("priority") == 4 and (msg.get("source") or {}).get("slug") == "api",
+              f"{st} {st2} {msg.get('priority') if isinstance(msg, dict) else msg}")
+        st, j, _ = http("GET", "/api/v1/notify/ping", headers={"X-API-Key": key1})
+        check("X-API-Key 头 ping -> 200 ok", st == 200 and j.get("ok") is True, f"{st} {j}")
+        st, j, _ = http("GET", "/api/v1/sources", token=token)
+        api_srcs = [s for s in (j.get("items", []) if isinstance(j, dict) else []) if s.get("slug") == "api"]
+        check("默认来源 api 幂等唯一（多次推送只建一个）", st == 200 and len(api_srcs) == 1, f"{st} n={len(api_srcs)}")
+
+        # API Key 推送：指定来源
+        t_src = f"api-src-{suffix}"
+        st, j, _ = http("POST", "/api/v1/notify", {"title": t_src, "body": "with explicit source", "source": slug}, token=key1)
+        src_msg_id = j.get("id") if isinstance(j, dict) else None
+        st2, msg, _ = http("GET", f"/api/v1/messages/{src_msg_id}", token=token)
+        msrc = msg.get("source") if isinstance(msg, dict) else None
+        check("API Key 推送 + source=<slug> 归属该来源", st == 201 and st2 == 200 and isinstance(msrc, dict) and msrc.get("slug") == slug, f"{st} {msrc}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "source": f"no-such-source-{suffix}"}, token=key1)
+        det = (j.get("error") or {}).get("details") if isinstance(j, dict) else None
+        check("API Key 推送未知 source -> 422 且 details.field=source",
+              st == 422 and err_code(j) == "validation_error" and isinstance(det, dict) and det.get("field") == "source", f"{st} {j}")
+        st, j, _ = http("PATCH", f"/api/v1/sources/{src_id}", {"enabled": False}, token=token)
+        st2, j2, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y", "source": slug}, token=key1)
+        check("API Key 推送已停用 source -> 403", st == 200 and st2 == 403 and err_code(j2) == "forbidden", f"{st} {st2} {j2}")
+        http("PATCH", f"/api/v1/sources/{src_id}", {"enabled": True}, token=token)
+        st, j, _ = http("POST", "/api/v1/notify", {"title": f"api-ignore-{suffix}", "body": "z", "source": f"no-such-source-{suffix}"}, token=src_tok)
+        ign_id = j.get("id") if isinstance(j, dict) else None
+        st2, msg, _ = http("GET", f"/api/v1/messages/{ign_id}", token=token)
+        check("来源 Token 推送忽略 body.source（仍归属 token 所属来源）",
+              st == 201 and st2 == 200 and (msg.get("source") or {}).get("slug") == slug,
+              f"{st} {st2} {(msg or {}).get('source') if isinstance(msg, dict) else msg}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y"}, token="unk_thisisnotarealkey000000000000000000000000000")
+        check("伪造 API Key 推送 -> 401 unauthorized", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
+        st, j = raw_http("POST", f"/api/v1/ntfy/{slug}", {"Authorization": f"Bearer {key1}", "Title": "ntfy-apikey"}, b"x")
+        check("ntfy 端点不接受 API Key -> 401", st == 401, f"{st} {j}")
+
+        # 轮换
+        st, j, _ = http("POST", f"/api/v1/api-keys/{ak_id}/rotate", token=token)
+        ak2 = j.get("api_key") if isinstance(j, dict) else None
+        key2 = j.get("key") if isinstance(j, dict) else None
+        check("轮换 API Key -> 200 + 新 unk_ Key（前缀更新、last_used_at 重置）",
+              st == 200 and isinstance(key2, str) and key2.startswith("unk_") and key2 != key1
+              and isinstance(ak2, dict) and ak2.get("id") == ak_id and ak2.get("key_prefix") == key2[:10] and ak2.get("last_used_at") is None,
+              f"{st} {key2[:10] if isinstance(key2, str) else j}")
+        st, j, _ = http("GET", "/api/v1/notify/ping", token=key1)
+        check("轮换后旧 Key -> 401", st == 401, f"{st} {j}")
+        st, j, _ = http("GET", "/api/v1/notify/ping", token=key2)
+        check("轮换后新 Key -> 200", st == 200 and j.get("ok") is True, f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/api-keys/999999/rotate", token=token)
+        check("轮换不存在的 Key -> 404 not_found", st == 404 and err_code(j) == "not_found", f"{st} {j}")
+
+        # 吊销（软删除）
+        st, _, _ = http("DELETE", f"/api/v1/api-keys/{ak_id}", token=token)
+        st2, j2, _ = http("DELETE", f"/api/v1/api-keys/{ak_id}", token=token)
+        check("删除 API Key -> 204；再次删除 -> 404", st == 204 and st2 == 404 and err_code(j2) == "not_found", f"{st} {st2} {j2}")
+        st, j, _ = http("GET", "/api/v1/api-keys", token=token)
+        check("已删除 Key 不再出现在列表", st == 200 and all(x.get("id") != ak_id for x in j.get("items", [])), f"{st}")
+        st, j, _ = http("GET", "/api/v1/notify/ping", token=key2)
+        check("已吊销 Key 推送 -> 401", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
+        st, j, _ = http("POST", "/api/v1/notify", {"title": "x", "body": "y"}, token=key2)
+        check("已吊销 Key 调用 /notify -> 401", st == 401 and err_code(j) == "unauthorized", f"{st} {j}")
+    except Exception as e:  # noqa: BLE001
+        check("v1.2 段落异常", False, repr(e))
+
     # ---------- 汇总 ----------
     passed = sum(1 for ok, _, _ in RESULTS if ok)
     failed = [r for r in RESULTS if not r[0]]

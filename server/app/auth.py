@@ -9,7 +9,19 @@ from fastapi import Request
 
 from .db import Database, utc_now
 from .errors import ApiError
-from .security import SOURCE_TOKEN_PREFIX, SESSION_TOKEN_PREFIX, hash_token
+from .security import (
+    API_KEY_PREFIX,
+    SOURCE_TOKEN_PREFIX,
+    SESSION_TOKEN_PREFIX,
+    generate_source_token,
+    hash_token,
+    token_prefix,
+)
+
+DEFAULT_API_SOURCE_SLUG = "api"
+DEFAULT_API_SOURCE_NAME = "API 推送"
+DEFAULT_API_SOURCE_ICON = "🔑"
+DEFAULT_API_SOURCE_COLOR = "#FF6900"
 
 
 @dataclass(slots=True)
@@ -140,3 +152,101 @@ async def authenticate_source(request: Request) -> SourceContext:
 async def get_source(request: Request) -> SourceContext:
     """FastAPI dependency wrapper around :func:`authenticate_source`."""
     return await authenticate_source(request)
+
+
+@dataclass(slots=True)
+class PushCredential:
+    """Resolved push credential for ``/notify`` and ``/notify/ping``."""
+
+    kind: str  # "source" | "api_key"
+    source: SourceContext | None
+    api_key_id: int | None
+    user_id: int | None
+    key_prefix: str | None
+
+
+def extract_push_token(request: Request) -> str | None:
+    """``Authorization: Bearer <token>``, ``X-API-Key`` or legacy ``X-Source-Token``."""
+    token = extract_bearer_token(request)
+    if token:
+        return token
+    header = request.headers.get("x-api-key")
+    if header and header.strip():
+        return header.strip()
+    legacy = request.headers.get("x-source-token")
+    return legacy.strip() if legacy and legacy.strip() else None
+
+
+async def authenticate_push(request: Request) -> PushCredential:
+    """Validate a push credential (source token ``uns_`` or API key ``unk_``)."""
+    db: Database = request.app.state.db
+    token = extract_push_token(request)
+    if not token:
+        raise ApiError(401, "unauthorized", "missing push credential")
+
+    if token.startswith(API_KEY_PREFIX):
+        row = await db.fetchone("SELECT * FROM api_keys WHERE key_hash = ?", (hash_token(token),))
+        if row is None or row["revoked_at"] is not None:
+            raise ApiError(401, "unauthorized", "invalid api key")
+        return PushCredential(
+            kind="api_key",
+            source=None,
+            api_key_id=int(row["id"]),
+            user_id=int(row["user_id"]),
+            key_prefix=row["key_prefix"],
+        )
+
+    if token.startswith(SOURCE_TOKEN_PREFIX):
+        row = await db.fetchone("SELECT * FROM sources WHERE token_hash = ?", (hash_token(token),))
+        if row is None:
+            raise ApiError(401, "unauthorized", "invalid source token")
+        if not row["enabled"]:
+            raise ApiError(403, "forbidden", "source is disabled")
+        return PushCredential(
+            kind="source",
+            source=SourceContext.from_row(row),
+            api_key_id=None,
+            user_id=None,
+            key_prefix=None,
+        )
+
+    raise ApiError(401, "unauthorized", "invalid push credential")
+
+
+async def resolve_push_source(db: Database, slug: str | None) -> SourceContext:
+    """Resolve the source for a push.
+
+    Explicit ``slug`` is validated against the ``sources`` table. When omitted, the
+    default ``api`` source is created idempotently (name ``API 推送``, icon ``🔑``,
+    color ``#FF6900``); its random source token plaintext is discarded on creation.
+    """
+    if slug is not None:
+        row = await db.fetchone("SELECT * FROM sources WHERE slug = ?", (slug,))
+        if row is None:
+            raise ApiError(422, "validation_error", "source not found", details={"field": "source", "source": slug})
+        if not row["enabled"]:
+            raise ApiError(403, "forbidden", "source is disabled")
+        return SourceContext.from_row(row)
+
+    async with db.lock:
+        row = await db.fetchone("SELECT * FROM sources WHERE slug = ?", (DEFAULT_API_SOURCE_SLUG,))
+        if row is None:
+            token = generate_source_token()
+            await db.execute(
+                "INSERT INTO sources (slug, name, icon, color, default_priority, enabled, "
+                "token_hash, token_prefix, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)",
+                (
+                    DEFAULT_API_SOURCE_SLUG,
+                    DEFAULT_API_SOURCE_NAME,
+                    DEFAULT_API_SOURCE_ICON,
+                    DEFAULT_API_SOURCE_COLOR,
+                    3,
+                    hash_token(token),
+                    token_prefix(token),
+                    utc_now(),
+                ),
+            )
+            row = await db.fetchone("SELECT * FROM sources WHERE slug = ?", (DEFAULT_API_SOURCE_SLUG,))
+        elif not row["enabled"]:
+            raise ApiError(403, "forbidden", "source is disabled")
+    return SourceContext.from_row(row)

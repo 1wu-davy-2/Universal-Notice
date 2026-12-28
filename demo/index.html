@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>万能通知 Universal Notice · 页面 Demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20108%20108%22%3E%3Crect%20width%3D%22108%22%20height%3D%22108%22%20rx%3D%2225%22%20fill%3D%22%23FF6900%22%2F%3E%3Cg%20fill%3D%22%23FFFFFF%22%3E%3Cg%20transform%3D%22translate%2828.2%2028.7%29%20scale%282.15%29%22%3E%3Cpath%20d%3D%22M12%2022c1.1%200%202-.9%202-2h-4c0%201.1.9%202%202%202zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5%201.5v.68C7.64%205.36%206%207.92%206%2011v5l-2%202v1h16v-1l-2-2z%22%2F%3E%3C%2Fg%3E%3C%2Fg%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%2231.5%22%20r%3D%2211%22%20fill%3D%22%23FF6900%22%2F%3E%3Ccircle%20cx%3D%2275%22%20cy%3D%2231.5%22%20r%3D%226.4%22%20fill%3D%22%23FFFFFF%22%2F%3E%3C%2Fsvg%3E">
 <style>
 /* ===== base.css ===== */
 /* ============================================================
@@ -267,6 +268,19 @@ img { max-width: 100%; }
 .app-scroll::-webkit-scrollbar { width: 4px; }
 .app-scroll::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 4px; }
 
+/* ---------- 底部 Tab 栏 ---------- */
+.a-tabbar {
+  flex: none; display: flex; background: #fff; border-top: 1px solid var(--line);
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+.a-tabbar-item {
+  flex: 1; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: none; background: none; color: var(--text-3); font-size: 11px; font-family: inherit; cursor: pointer;
+}
+.a-tabbar-item:active { background: #f4f4f5; }
+.a-tabbar-item.active { color: var(--accent); font-weight: 600; }
+.a-tabbar-item span { line-height: 1; }
+
 /* ---------- 浏览器窗口外壳 ---------- */
 .frame {
   width: 100%; max-width: 1180px; margin: 0 auto; background: var(--surface);
@@ -396,12 +410,20 @@ img { max-width: 100%; }
 .a-card-title { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 10px; }
 
 /* ---------- 1. 登录 ---------- */
-.a-login { display: flex; flex-direction: column; min-height: 100%; padding: 26px 4px 8px; }
+.a-login { display: flex; flex-direction: column; min-height: 100%; padding: 30px 4px 8px; }
+.a-login-head { text-align: center; margin-bottom: 22px; }
 .a-login-logo {
-  width: 52px; height: 52px; border-radius: 13px; background: var(--accent); color: #fff;
-  display: flex; align-items: center; justify-content: center; margin-bottom: 18px;
+  width: 64px; height: 64px; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center;
 }
-.a-form { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+.a-login-logo svg { border-radius: 16px; box-shadow: 0 2px 8px rgba(17, 17, 19, .12); }
+.a-login-card { display: flex; flex-direction: column; gap: 14px; }
+.a-login-alt { margin-top: 14px; }
+.a-in-eye-in { padding-right: 40px; }
+.a-in-eye {
+  position: absolute; right: 10px; border: none; background: none; padding: 6px;
+  display: inline-flex; align-items: center; color: var(--text-3); cursor: pointer;
+}
+.a-in-eye:active { color: var(--text-2); }
 .a-field { display: flex; flex-direction: column; gap: 6px; }
 .a-field label { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
 .a-in-wrap { position: relative; display: flex; align-items: center; }
@@ -477,6 +499,21 @@ img { max-width: 100%; }
   word-break: break-word;
 }
 .a-msg.read .a-msg-prev { color: var(--text-3); }
+.a-msg-chips { margin-top: 5px; display: flex; gap: 6px; flex-wrap: wrap; }
+.a-msg-code { height: 19px; font-size: 11.5px; font-family: var(--mono); }
+
+/* 分类 chips 横向滚动 */
+.a-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 4px 10px; scrollbar-width: none; }
+.a-chips::-webkit-scrollbar { display: none; }
+.a-chip {
+  flex: none; height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line);
+  background: #fff; color: var(--text-2); font-size: 13px; font-family: inherit;
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+}
+.a-chip .n { font-size: 11.5px; color: var(--text-3); }
+.a-chip:active { background: #f4f4f5; }
+.a-chip.active { background: var(--accent-soft); border-color: #f3d9c6; color: #b34a06; font-weight: 600; }
+.a-chip.active .n { color: #b34a06; }
 
 /* ---------- 3. 消息详情 ---------- */
 .a-navbar { display: flex; align-items: center; justify-content: space-between; height: 44px; margin: 0 -6px 6px; }
@@ -518,6 +555,11 @@ img { max-width: 100%; }
 .a-notif-body {
   margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--text-2);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
+}
+.a-notif-body.weak { color: var(--text-3); margin-top: 4px; }
+.a-notif-code {
+  margin: 6px 0 2px; font-family: var(--mono); font-size: 22px; font-weight: 600;
+  letter-spacing: .08em; color: var(--text); line-height: 1.2; word-break: break-all;
 }
 .a-notif-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
 .a-notif-copy {
@@ -594,8 +636,8 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 .w-brand { display: flex; align-items: center; gap: 8px; padding: 2px 6px 12px; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .w-logo {
   width: 22px; height: 22px; flex: none; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 6px; background: #1c1c1e; color: #fff;
 }
+.w-logo svg { border-radius: 6px; }
 .w-brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-ws {
   display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin-bottom: 10px;
@@ -886,7 +928,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 <header class="demo-bar">
   <div class="demo-bar-in">
     <a class="demo-brand" href="#/app/inbox">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      <svg width="18" height="18" viewBox="0 0 108 108" role="img" aria-label="万能通知"><rect width="108" height="108" rx="25" fill="#FF6900"/><g fill="#FFFFFF"><g transform="translate(28.2 28.7) scale(2.15)"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></g></g><circle cx="75" cy="31.5" r="11" fill="#FF6900"/><circle cx="75" cy="31.5" r="6.4" fill="#FFFFFF"/></svg>
       <span>万能通知</span><small>页面 Demo</small>
     </a>
     <nav class="demo-nav" id="mainnav" aria-label="主导航"></nav>
@@ -950,6 +992,18 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     const s = size || 18;
     const body = ICONS[name] || ICONS.bell;
     return '<svg class="ico" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.7) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
+  }
+
+  /* ---------- 品牌图标（与 brand/app-icon.svg 母版一致：橙底圆角方 + 白铃铛 + 右上未读缺口/白点） ---------- */
+  function brandIcon(size) {
+    const s = size || 24;
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 108 108" role="img" aria-label="万能通知">' +
+      '<rect width="108" height="108" rx="25" fill="#FF6900"/>' +
+      '<g fill="#FFFFFF"><g transform="translate(28.2 28.7) scale(2.15)">' +
+      '<path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>' +
+      '</g></g>' +
+      '<circle cx="75" cy="31.5" r="11" fill="#FF6900"/><circle cx="75" cy="31.5" r="6.4" fill="#FFFFFF"/>' +
+      '</svg>';
   }
 
   /* ---------- 示例数据（与 docs/02 契约 Message 结构一致） ---------- */
@@ -1035,6 +1089,16 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 
   const MESSAGES = [
     {
+      id: '01JCX8K3M0W9X8Y7Z6A5B4C3D2E1', seq: 109,
+      source: srcBySlug('mail'), title: '登录提醒',
+      body: '您的登录验证码为 482913（10 分钟内有效）。\n\n若非本人操作，请立即修改密码，不要将验证码告诉任何人。',
+      format: 'text', priority: 4,
+      tags: ['验证码', '登录'],
+      actions: [],
+      click_url: null, code: null, dedup_key: 'login-code-482913',
+      created_at: '2026-12-27T06:40:02Z', updated_at: '2026-12-27T06:40:02Z', expires_at: '2026-12-27T06:50:02Z', read_at: null
+    },
+    {
       id: '01JCX8K3M1Q7R2T9V4W6X8Y0Z1', seq: 108,
       source: srcBySlug('mail'), title: 'GitHub 验证码',
       body: MD_GITHUB_CODE, format: 'markdown', priority: 4,
@@ -1066,7 +1130,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       id: '01JCX8K3M4S5T6U7V8W9X0Y1Z2', seq: 105,
       source: srcBySlug('github'), title: '新的 API Key 已生成',
       body: CODE_KEY, format: 'code', priority: 3,
-      tags: ['key', 'bot'],
+      tags: ['密钥', 'bot'],
       actions: [{ type: 'copy', label: '复制 Key', value: 'sk-demo-9f2c41d8e7ab4c60a1f5d3e8' }],
       click_url: null, code: 'sk-demo-9f2c41d8e7ab4c60a1f5d3e8', dedup_key: null,
       created_at: '2026-12-26T14:20:05Z', updated_at: '2026-12-26T14:20:05Z', expires_at: null, read_at: '2026-12-26T14:25:00Z'
@@ -1075,7 +1139,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       id: '01JCX8K3M5C4D3E2F1G0H9J8K7', seq: 104,
       source: srcBySlug('backup'), title: '每日备份完成',
       body: HTML_BACKUP, format: 'html', priority: 2,
-      tags: ['backup', '数据库'],
+      tags: ['备份', '数据库'],
       actions: [{ type: 'open', label: '查看任务详情', value: 'https://backup.example.com/jobs/1042' }],
       click_url: 'https://backup.example.com/jobs/1042', code: null, dedup_key: 'backup-2026-12-26',
       created_at: '2026-12-26T18:05:00Z', updated_at: '2026-12-26T18:05:00Z', expires_at: null, read_at: '2026-12-26T18:30:00Z'
@@ -1097,7 +1161,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       source: srcBySlug('monitor'), title: '健康检查已恢复：api.example.com',
       body: 'api.example.com 已恢复正常（此前连续 502 持续 2 分 10 秒）。\n本次为最低优先级通知，静默展示在通知栏，不响铃、不振动。',
       format: 'text', priority: 1,
-      tags: ['恢复'],
+      tags: ['告警', '恢复'],
       actions: [],
       click_url: null, code: null, dedup_key: null,
       created_at: '2026-12-25T23:58:00Z', updated_at: '2026-12-25T23:58:00Z', expires_at: null, read_at: '2026-12-26T00:02:00Z'
@@ -1107,14 +1171,14 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       source: srcBySlug('github'), title: '构建任务 #128 · 进行中 3/5',
       body: '步骤 3/5：正在运行单元测试…\n（dedup_key=ci-build-128：同 key 的新推送会原地更新本条，seq 不变）',
       format: 'text', priority: 2,
-      tags: ['CI'],
+      tags: ['CI', '构建'],
       actions: [],
       click_url: null, code: null, dedup_key: 'ci-build-128',
       created_at: '2026-12-25T06:10:00Z', updated_at: '2026-12-25T06:20:08Z', expires_at: null, read_at: null
     }
   ];
 
-  const ME = { id: 1, username: 'admin', server_version: '1.0.0', ws_path: '/api/v1/ws' };
+  const ME = { id: 1, username: 'admin', server_version: '1.2.0', ws_path: '/api/v1/ws' };
   const PAIRING = { code: '739614', expires_in: 300 };
 
   /* ---------- 基础工具 ---------- */
@@ -1297,6 +1361,32 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   }
   function summary(msg, max) { return summaryByFormat(msg.body, msg.format, max || 1500); }
 
+  /* ---------- 验证码 / 密钥提取（与 Android CodeExtractor 同规则） ---------- */
+  function extractCode(text) {
+    const s = String(text || '');
+    if (!s) return null;
+    // 常见密钥格式
+    const keyRe = /\b(sk_live_[A-Za-z0-9_-]{10,}|sk_test_[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9_-]{10,}|gho_[A-Za-z0-9_-]{10,}|github_pat_[A-Za-z0-9_-]{10,}|AKIA[A-Z0-9]{12,}|xoxb-[A-Za-z0-9-]{10,})/i;
+    let m = s.match(keyRe);
+    if (m) return m[1];
+    // 字母前缀码：G-482913 / ABC-123456
+    m = s.match(/\b[A-Za-z]{1,6}-\d{6,8}\b/);
+    if (m) return m[0];
+    // 关键词 + ≤12 个非数字字符 + 4–8 位数字/字母数字
+    const kwRe = /验证码|校验码|动态码|确认码|安全码|登录码|激活码|提取码|邀请码|口令|verification\s*code|verify\s*code|security\s*code|login\s*code|one[- ]time\s*code|otp|passcode|\bpin\b|\bcode\b/i;
+    const km = s.match(kwRe);
+    if (km) {
+      const rest = s.slice(km.index + km[0].length);
+      const cm = rest.match(/^[^\d\n]{0,12}([A-Za-z0-9]{4,8})/);
+      if (cm) return cm[1];
+    }
+    return null;
+  }
+  function extractFor(msg) {
+    if (msg && msg.code) return String(msg.code);
+    return extractCode((msg && msg.title ? msg.title : '') + '\n' + (msg && msg.body ? msg.body : ''));
+  }
+
   /* ---------- 正文渲染入口 ---------- */
   function renderBody(msg) {
     const fmt = msg.format || 'text';
@@ -1371,6 +1461,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       { route: 'web/login', label: '登录' },
       { route: 'web/inbox', label: '收件箱' },
       { route: 'web/sources', label: '来源管理' },
+      { route: 'web/api-keys', label: 'API Key' },
       { route: 'web/settings', label: '设置' }
     ]
   };
@@ -1473,7 +1564,10 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   }
 
   window.DEMO = {
-    data: { me: ME, sources: SOURCES, messages: MESSAGES, pairing: PAIRING, serverUrl: 'https://notice.example.com' },
+    data: { me: ME, sources: SOURCES, messages: MESSAGES, pairing: PAIRING, serverUrl: 'https://notice.example.com', apiKeys: [
+      { id: 1, name: 'GitHub 机器人', key_prefix: 'unk_AbCd12', created_at: '2026-12-21T03:12:00Z', last_used_at: '2026-12-27T06:30:00Z' },
+      { id: 2, name: '监控告警脚本', key_prefix: 'unk_Xy39Pq', created_at: '2026-12-23T10:05:00Z', last_used_at: null }
+    ] },
     state: state,
     Views: Views,
     registerView: registerView,
@@ -1483,6 +1577,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     copy: copy,
     esc: esc,
     icon: icon,
+    brandIcon: brandIcon,
     srcIcon: srcIcon,
     sourceIconName: sourceIconName,
     statusbar: statusbar,
@@ -1490,6 +1585,8 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     sanitizeHtml: sanitizeHtml,
     renderBody: renderBody,
     summary: summary,
+    extractCode: extractCode,
+    extractFor: extractFor,
     summaryByFormat: summaryByFormat,
     stripMarkdown: stripMarkdown,
     stripHtmlText: stripHtmlText,
@@ -1516,8 +1613,24 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   const D = window.DEMO;
   const esc = D.esc, icon = D.icon;
 
+  const TABBAR_ROUTES = { 'app/inbox': 1, 'app/guide': 1, 'app/settings': 1 };
+
+  function tabbar() {
+    const r = D.state.route;
+    const items = [
+      { route: 'app/inbox', label: '收件箱', icon: 'inbox' },
+      { route: 'app/guide', label: '指引', icon: 'book' },
+      { route: 'app/settings', label: '设置', icon: 'settings' }
+    ];
+    return '<nav class="a-tabbar">' + items.map(function (it) {
+      return '<a class="a-tabbar-item' + (r === it.route ? ' active' : '') + '" href="#/' + it.route + '">' +
+        icon(it.icon, 20) + '<span>' + it.label + '</span></a>';
+    }).join('') + '</nav>';
+  }
+
   function phone(inner, screenClass) {
-    return '<div class="phone"><div class="phone-screen' + (screenClass ? ' ' + screenClass : '') + '">' + D.statusbar() + inner + '</div></div>';
+    const showTab = TABBAR_ROUTES[D.state.route];
+    return '<div class="phone"><div class="phone-screen' + (screenClass ? ' ' + screenClass : '') + '">' + D.statusbar() + inner + (showTab ? tabbar() : '') + '</div></div>';
   }
   function notes(sections) {
     return '<aside class="demo-notes">' + sections.map(function (s) {
@@ -1545,21 +1658,25 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       : '<div class="a-field"><label for="a-u">用户名</label>' +
           '<div class="a-in-wrap">' + icon('user', 17) + '<input id="a-u" class="a-in" autocomplete="username" placeholder="admin" value="admin"></div></div>' +
         '<div class="a-field"><label for="a-p">密码</label>' +
-          '<div class="a-in-wrap">' + icon('lock', 17) + '<input id="a-p" class="a-in" type="password" autocomplete="current-password" placeholder="服务器管理员密码" value=""></div></div>';
+          '<div class="a-in-wrap">' + icon('lock', 17) +
+          '<input id="a-p" class="a-in a-in-eye-in" type="password" autocomplete="current-password" placeholder="服务器管理员密码" value="">' +
+          '<button type="button" class="a-in-eye" id="a-p-eye" aria-label="显示密码">' + icon('eye', 17) + '</button></div></div>';
     return '<div class="app-scroll">' +
       '<div class="a-login">' +
-        '<div class="a-login-logo">' + icon('bell', 26, 1.8) + '</div>' +
-        '<h1 class="a-h1">' + (isPair ? '配对登录' : '登录') + '</h1>' +
-        '<p class="a-sub">' + (isPair ? '输入 Web 控制台生成的配对码' : '连接到你的万能通知服务器') + '</p>' +
-        '<div class="a-form">' +
+        '<div class="a-login-head">' +
+          '<div class="a-login-logo">' + D.brandIcon(56) + '</div>' +
+          '<h1 class="a-h1">万能通知</h1>' +
+          '<p class="a-sub">Universal Notice · 自托管通知推送服务</p>' +
+        '</div>' +
+        '<div class="a-card a-login-card">' +
           '<div class="a-field"><label for="a-srv">服务器地址</label>' +
             '<div class="a-in-wrap">' + icon('globe', 17) + '<input id="a-srv" class="a-in mono" placeholder="https://notice.example.com" value="' + esc(loginServer) + '"></div></div>' +
           body +
           '<div class="a-err' + (loginError ? '' : ' hidden') + '" id="a-login-err">' + esc(loginError) + '</div>' +
-          '<button class="a-btn a-btn-primary" id="a-login-submit">' + (isPair ? '配对并登录' : '登录') + '</button>' +
-          '<button class="a-linkbtn" id="a-login-mode">' + (isPair ? '改用账号密码登录' : '使用配对码登录') + '</button>' +
+          '<button class="a-btn a-btn-primary" id="a-login-submit" style="margin-top:16px">' + (isPair ? '配对并登录' : '登录') + '</button>' +
         '</div>' +
-        '<p class="a-foot">登录成功后 App 会建立 WebSocket 连接，并通过前台服务在后台保持。</p>' +
+        '<button class="a-linkbtn a-login-alt" id="a-login-mode">' + (isPair ? '改用账号密码登录' : '使用配对码登录') + '</button>' +
+        '<p class="a-foot">自托管 · 数据只在你自己的服务器<br>v1.2.0</p>' +
       '</div>' +
     '</div>';
   }
@@ -1567,6 +1684,15 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   function loginMount(stageEl) {
     const srv = stageEl.querySelector('#a-srv');
     srv.addEventListener('input', function () { loginServer = srv.value; });
+    const eye = stageEl.querySelector('#a-p-eye');
+    if (eye) {
+      eye.addEventListener('click', function () {
+        const p = stageEl.querySelector('#a-p');
+        const show = p.type === 'password';
+        p.type = show ? 'text' : 'password';
+        eye.innerHTML = icon(show ? 'eyeOff' : 'eye', 17);
+      });
+    }
     stageEl.querySelector('#a-login-mode').addEventListener('click', function () {
       loginMode = loginMode === 'pair' ? 'password' : 'pair';
       loginError = '';
@@ -1609,7 +1735,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   /* ============================================================
      2. app/inbox —— 收件箱
      ============================================================ */
-  let inboxTab = 'all';
+  let inboxCat = 'all';
   let inboxQuery = '';
 
   function priTag(p) {
@@ -1618,9 +1744,21 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     return '';
   }
 
+  function inboxCategories() {
+    const counts = {};
+    D.data.messages.forEach(function (m) {
+      (m.tags || []).forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+    });
+    return Object.keys(counts).map(function (tag) { return { tag: tag, n: counts[tag] }; })
+      .sort(function (a, b) { return b.n - a.n || a.tag.localeCompare(b.tag, 'zh'); })
+      .slice(0, 8);
+  }
+
   function inboxCard(m) {
     const unread = !m.read_at;
     const prev = D.summaryByFormat(m.body, m.format, 90);
+    const code = D.extractFor(m);
+    const codeChip = code ? '<span class="badge badge-accent a-msg-code">' + esc(code) + '</span>' : '';
     return '<a class="a-msg' + (unread ? '' : ' read') + '" href="#/app/detail?id=' + encodeURIComponent(m.id) + '">' +
       '<div class="a-msg-ico">' + D.srcIcon(m.source, 40, 10) + (unread ? '<i class="a-dot"></i>' : '') + '</div>' +
       '<div class="a-msg-main">' +
@@ -1628,6 +1766,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
           '<span class="a-msg-top-r">' + priTag(m.priority) + '<span>' + esc(D.fmtTime(m.created_at)) + '</span></span></div>' +
         '<div class="a-msg-title">' + esc(m.title) + '</div>' +
         '<div class="a-msg-prev">' + esc(prev) + '</div>' +
+        (codeChip ? '<div class="a-msg-chips">' + codeChip + '</div>' : '') +
       '</div>' +
     '</a>';
   }
@@ -1635,7 +1774,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   function inboxListHtml() {
     const q = inboxQuery.trim().toLowerCase();
     let list = D.data.messages.slice().sort(function (a, b) { return b.seq - a.seq; });
-    if (inboxTab === 'unread') list = list.filter(function (m) { return !m.read_at; });
+    if (inboxCat !== 'all') list = list.filter(function (m) { return (m.tags || []).indexOf(inboxCat) >= 0; });
     if (q) {
       list = list.filter(function (m) {
         const hay = (m.title + ' ' + m.source.name + ' ' + D.summaryByFormat(m.body, m.format, 4000) + ' ' + (m.tags || []).join(' ')).toLowerCase();
@@ -1643,24 +1782,25 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       });
     }
     if (!list.length) {
-      return '<div class="empty">' + (q ? '没有匹配「' + esc(inboxQuery.trim()) + '」的消息' : '没有未读消息') + '</div>';
+      return '<div class="empty">' + (q ? '没有匹配「' + esc(inboxQuery.trim()) + '」的消息' : '该分类下暂无消息') + '</div>';
     }
     return '<div class="a-list">' + list.map(inboxCard).join('') + '</div>';
   }
 
   function inboxHtml() {
     const total = D.data.messages.length;
-    const unread = D.data.messages.filter(function (m) { return !m.read_at; }).length;
+    const cats = inboxCategories();
+    const chips = ['<button class="a-chip' + (inboxCat === 'all' ? ' active' : '') + '" data-cat="all">全部<span class="n">' + total + '</span></button>']
+      .concat(cats.map(function (c) {
+        return '<button class="a-chip' + (inboxCat === c.tag ? ' active' : '') + '" data-cat="' + esc(c.tag) + '">' + esc(c.tag) + '<span class="n">' + c.n + '</span></button>';
+      })).join('');
     return '<div class="app-scroll">' +
       '<div class="a-head">' +
         '<div><h1 class="a-h1">收件箱</h1></div>' +
         '<div class="a-head-tools"><a class="a-iconbtn" href="#/app/settings" title="设置" aria-label="设置">' + icon('settings', 19) + '</a></div>' +
       '</div>' +
       '<div class="a-search">' + icon('search', 16) + '<input id="a-q" type="search" placeholder="搜索标题、正文或来源" value="' + esc(inboxQuery) + '"></div>' +
-      '<div class="a-tabs">' +
-        '<button class="a-tab' + (inboxTab === 'all' ? ' active' : '') + '" data-tab="all">全部<span>' + total + '</span></button>' +
-        '<button class="a-tab' + (inboxTab === 'unread' ? ' active' : '') + '" data-tab="unread">未读<span>' + unread + '</span></button>' +
-      '</div>' +
+      '<div class="a-chips">' + chips + '</div>' +
       '<div id="a-list-wrap">' + inboxListHtml() + '</div>' +
     '</div>';
   }
@@ -1669,10 +1809,10 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     const qEl = stageEl.querySelector('#a-q');
     const wrap = stageEl.querySelector('#a-list-wrap');
     qEl.addEventListener('input', function () { inboxQuery = qEl.value; wrap.innerHTML = inboxListHtml(); });
-    Array.prototype.forEach.call(stageEl.querySelectorAll('.a-tab'), function (btn) {
+    Array.prototype.forEach.call(stageEl.querySelectorAll('.a-chip'), function (btn) {
       btn.addEventListener('click', function () {
-        inboxTab = btn.getAttribute('data-tab');
-        Array.prototype.forEach.call(stageEl.querySelectorAll('.a-tab'), function (b) { b.classList.toggle('active', b === btn); });
+        inboxCat = btn.getAttribute('data-cat');
+        Array.prototype.forEach.call(stageEl.querySelectorAll('.a-chip'), function (b) { b.classList.toggle('active', b === btn); });
         wrap.innerHTML = inboxListHtml();
       });
     });
@@ -1682,7 +1822,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     title: '收件箱',
     render: function () { return stage(phone(inboxHtml()), notes([
       ['说明', '<p>HyperOS 风格大标题 + 白色消息卡片列表：左侧来源线性图标，右侧来源名、时间、标题、两行正文预览；未读消息在图标右上角显示橙色圆点。</p>'],
-      ['筛选与搜索', ul(['「全部 / 未读」切换（未读 4 条）', '按标题、正文、来源名实时搜索', '高优先级（4、5）只在时间左侧以小字标注，卡片本身不上色'])]
+      ['筛选与搜索', ul(['顶部分类 chips 按消息标签聚合，带计数，点击过滤', '按标题、正文、来源名实时搜索，可与分类叠加', '高优先级（4、5）只在时间左侧以小字标注，卡片本身不上色'])]
     ])); },
     mount: function (stageEl) { inboxMount(stageEl); }
   });
@@ -1755,19 +1895,25 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   let shadeCleared = false;
 
   function notifCard(m) {
+    const code = D.extractFor(m);
     const copyAction = (m.actions || []).filter(function (a) { return a.type === 'copy'; })[0];
     const summary = D.summary(m, 1500);
-    const short = summary.length > 150 ? summary.slice(0, 150) + '…' : summary;
+    const short = summary.length > 80 ? summary.slice(0, 80) + '…' : summary;
     let btn = '';
-    if (copyAction) {
-      let label = copyAction.label || '复制';
-      if (label === '复制验证码' && m.code && String(m.code).indexOf('sk_') === 0) label = '复制 Key';
-      btn = '<div class="a-notif-foot"><button class="a-notif-copy" data-copy="' + esc(copyAction.value) + '">' + icon('copy', 13) + esc(label) + '</button></div>';
+    if (code) {
+      const isKey = /^(sk_|ghp_|gho_|github_pat_|AKIA|xoxb-)/i.test(code);
+      const val = copyAction ? copyAction.value : code;
+      const label = copyAction ? (copyAction.label || '复制') : (isKey ? '复制 Key' : '复制验证码');
+      btn = '<div class="a-notif-foot"><button class="a-notif-copy" type="button" data-copy="' + esc(val) + '">' + icon('copy', 13) + esc(label) + '</button></div>';
+    } else if (copyAction) {
+      btn = '<div class="a-notif-foot"><button class="a-notif-copy" type="button" data-copy="' + esc(copyAction.value) + '">' + icon('copy', 13) + esc(copyAction.label || '复制') + '</button></div>';
     }
+    const codeBlock = code ? '<div class="a-notif-code">' + esc(code) + '</div>' : '';
     return '<div class="a-notif" data-nid="' + esc(m.id) + '">' +
       '<div class="a-notif-top">' + D.srcIcon(m.source, 20, 5) + '<span class="grow">' + esc(m.source.name) + '</span><span class="a-notif-time">' + esc(D.fmtClock(m.created_at)) + '</span></div>' +
       '<div class="a-notif-title">' + esc(m.title) + '</div>' +
-      '<div class="a-notif-body">' + esc(short) + '</div>' +
+      codeBlock +
+      '<div class="a-notif-body' + (code ? ' weak' : '') + '">' + esc(short) + '</div>' +
       btn +
     '</div>';
   }
@@ -1799,7 +1945,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
 
   function notificationsHtml() {
     return stage(phone(shadeMode === 'shade' ? shadeHtml() : lockHtml(), 'a-screen-dark'), notes([
-      ['说明', '<p>仿 HyperOS 通知卡片：白底、14px 圆角，顶部为小图标 + 来源名 + 时间，加粗标题，正文两行截断；带 <code>code</code> 或 copy 动作的消息在卡片右下角显示小号「复制验证码」按钮。</p>'],
+      ['说明', '<p>仿 HyperOS 通知卡片：白底、14px 圆角，顶部为小图标 + 来源名 + 时间，加粗标题；提取到验证码 / 密钥时卡片中部以大号等宽字体优先展示，正文摘要弱化；右下角「复制验证码 / 复制 Key」按钮点击后有复制反馈。</p>'],
       ['演示交互', ul(['底部切换「通知栏 / 锁屏」两种形态', '「全部清除」清空通知栏（切换一下恢复）', '点卡片进入消息详情；点「复制」直接复制并提示'])]
     ]));
   }
@@ -1826,6 +1972,16 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         D.go('app/detail?id=' + encodeURIComponent(card.getAttribute('data-nid')));
       });
     });
+    Array.prototype.forEach.call(stageEl.querySelectorAll('.a-notif-copy'), function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const val = b.getAttribute('data-copy');
+        const orig = b.innerHTML;
+        b.innerHTML = icon('check', 13) + '已复制';
+        D.copy(val);
+        setTimeout(function () { b.innerHTML = orig; }, 1500);
+      });
+    });
   }
 
   D.registerView('app/notifications', {
@@ -1847,7 +2003,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       (opt.icon ? '<span class="a-row-ico">' + icon(opt.icon, 18) + '</span>' : '') +
       '<span class="a-row-main"><span class="a-row-label">' + esc(opt.label) + '</span>' + (opt.sub ? '<div class="a-row-sub">' + esc(opt.sub) + '</div>' : '') + '</span>' +
       (opt.right ? '<span class="a-row-val">' + opt.right + '</span>' : '') +
-      (opt.href || opt.act ? (opt.chev !== false && !opt.right ? '<span class="chev">' + icon('chevron', 16) + '</span>' : '') : '') +
+      (opt.href || opt.act ? (opt.chev !== false ? '<span class="chev">' + icon('chevron', 16) + '</span>' : '') : '') +
     '</' + tag + '>';
   }
 
@@ -1860,15 +2016,20 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
       '<div class="a-group">' +
         row({ icon: 'globe', label: '服务器', right: '<span class="mono" style="font-size:12px">notice.example.com</span>', act: 'server' }) +
         row({ icon: 'user', label: '当前账号', right: esc(me.username) }) +
-        row({ icon: 'info', label: '版本', right: 'v' + esc(me.server_version) + '（App 1.0.0）' }) +
+        row({ icon: 'info', label: '版本', right: 'v' + esc(me.server_version) + '（App 1.2.0）' }) +
       '</div>' +
       '<div class="a-group-title">连接</div>' +
       '<div class="a-group">' +
         row({ icon: 'wifi', label: '保持后台连接', sub: '前台服务 + WebSocket 长连接', right: sw }) +
         row({ icon: 'activity', label: '连接状态', sub: '已连接 · 心跳 25s · since_seq=108', right: '<span class="a-status-dot"></span>&nbsp;在线' }) +
         row({ icon: 'refresh', label: '重新连接', sub: '断开后按 1→2→4→8→16→30→60s 退避重连', act: 'reconnect' }) +
-        row({ icon: 'bell', label: '通知权限', sub: 'Android 13+ 需允许发送通知', right: '已允许' }) +
-        row({ icon: 'shield', label: '忽略电池优化', sub: '防止系统在息屏后限制后台网络', act: 'battery' }) +
+      '</div>' +
+      '<div class="a-group-title">系统设置与勿扰豁免</div>' +
+      '<div class="a-group">' +
+        row({ icon: 'bell', label: '通知权限', sub: 'Android 13+ 需允许发送通知', right: '<span class="a-status-dot"></span>&nbsp;已开启', act: 'sys-notify' }) +
+        row({ icon: 'shield', label: '勿扰模式豁免', sub: '开启后紧急通知可在勿扰模式下弹出', right: '已允许打扰', act: 'sys-dnd' }) +
+        row({ icon: 'power', label: '电池优化', sub: '防止系统在息屏后限制后台网络', right: '无限制', act: 'sys-battery' }) +
+        row({ icon: 'check', label: '自启动', sub: '允许开机后自动启动后台服务', right: '已允许', act: 'sys-autostart' }) +
       '</div>' +
       '<div class="a-group-title">通知渠道</div>' +
       '<div class="a-group">' +
@@ -1889,6 +2050,34 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     '</div>';
   }
 
+  const SYS_INFO = {
+    'sys-notify': ['通知权限', '允许万能通知在通知栏、锁屏与横幅中展示消息；Android 13 及以上需手动授予通知权限。'],
+    'sys-dnd': ['勿扰模式豁免', '把本 App 加入勿扰豁免后，紧急（urgent）通知即使在勿扰模式下也会弹出横幅并响铃；普通通知仍保持静默。'],
+    'sys-battery': ['电池优化', '将电池优化设为无限制，避免系统在息屏或清理后台时冻结 WebSocket 连接。'],
+    'sys-autostart': ['自启动', '允许 App 在开机后自动恢复后台连接，避免重启后收不到消息。']
+  };
+
+  function sysModal(stageEl, act) {
+    const info = SYS_INFO[act];
+    if (!info) return;
+    const old = stageEl.querySelector('.a-sys-mask');
+    if (old) old.remove();
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-mask a-sys-mask';
+    wrap.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' +
+      '<div class="modal-head"><div><h3>' + esc(info[0]) + '</h3><p>' + esc(info[1]) + '</p></div>' +
+      '<button class="modal-close" type="button" data-x aria-label="关闭">' + icon('x', 16) + '</button></div>' +
+      '<div class="modal-body"><p class="small text-2" style="line-height:1.65">当前状态为演示环境模拟值，不会真正读写系统设置。</p></div>' +
+      '<div class="modal-foot"><button class="btn" type="button" data-x>关闭</button><button class="btn btn-primary" type="button" data-sys-go>' + icon('external', 13) + '去设置</button></div>' +
+    '</div>';
+    wrap.addEventListener('mousedown', function (e) { if (e.target === wrap) wrap.remove(); });
+    wrap.addEventListener('click', function (e) {
+      if (e.target.closest('[data-x]')) wrap.remove();
+      else if (e.target.closest('[data-sys-go]')) { D.toast('演示：将跳转系统「' + info[0] + '」页面'); wrap.remove(); }
+    });
+    stageEl.appendChild(wrap);
+  }
+
   function settingsMount(stageEl) {
     const sw = stageEl.querySelector('#a-keep');
     sw.addEventListener('click', function () {
@@ -1904,6 +2093,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
         else if (act === 'reconnect') D.toast('正在重新连接…');
         else if (act === 'battery') D.toast('演示：将跳转系统「电池优化」页面');
         else if (act === 'server') D.toast('演示：将回到登录页修改服务器地址');
+        else if (act.indexOf('sys-') === 0) sysModal(stageEl, act);
       });
     });
   }
@@ -1911,8 +2101,8 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   D.registerView('app/settings', {
     title: '设置',
     render: function () { return stage(phone(settingsHtml()), notes([
-      ['说明', '<p>仿 HyperOS 设置页：白色分组卡片 + 分隔线，图标为线性 SVG。包含账户、连接、通知渠道、澎湃 OS 保活指引。</p>'],
-      ['演示交互', ul(['「保持后台连接」开关可切换并提示', '「重新连接」「忽略电池优化」等行点击给出提示', '「退出登录」回到登录页；「后台保活设置指引」进入指引页'])]
+      ['说明', '<p>仿 HyperOS 设置页：白色分组卡片 + 分隔线，图标为线性 SVG。包含账户、连接、系统设置与勿扰豁免、通知渠道、澎湃 OS 保活指引。</p>'],
+      ['演示交互', ul(['「保持后台连接」开关可切换并提示', '「勿扰豁免 / 电池优化 / 自启动」等条目点击弹出系统设置说明', '「退出登录」回到登录页；「后台保活设置指引」进入指引页'])]
     ])); },
     mount: function (stageEl) { settingsMount(stageEl); }
   });
@@ -2019,6 +2209,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   const NAV_ITEMS = [
     { route: 'web/inbox', label: '收件箱', icon: 'inbox', count: function () { return D.data.messages.filter(function (m) { return !m.read_at; }).length; } },
     { route: 'web/sources', label: '来源管理', icon: 'key', count: function () { return D.data.sources.length; } },
+    { route: 'web/api-keys', label: 'API Key', icon: 'key', count: function () { return D.data.apiKeys.length; } },
     { route: 'web/settings', label: '设置', icon: 'settings', count: null }
   ];
 
@@ -2031,7 +2222,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     return '<div class="frame">' + frameBar('notice.example.com' + urlPath) +
       '<div class="w-app">' +
         '<aside class="w-side">' +
-          '<a class="w-brand" href="#/web/inbox"><span class="w-logo">' + icon('bell', 14, 2) + '</span><span class="w-brand-name">Universal Notice</span></a>' +
+          '<a class="w-brand" href="#/web/inbox"><span class="w-logo">' + D.brandIcon(22) + '</span><span class="w-brand-name">Universal Notice</span></a>' +
           '<div class="w-ws"><span class="w-ws-ico">N</span><div class="grow"><div class="w-ws-name">notice.example.com</div><div class="w-ws-sub">' + esc(D.data.me.username) + ' · v' + esc(D.data.me.server_version) + '</div></div></div>' +
           '<nav class="w-nav">' + nav + '</nav>' +
           '<div class="w-side-foot">' +
@@ -2056,7 +2247,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     return '<div class="frame">' + frameBar('notice.example.com/login') +
       '<div class="w-login">' +
         '<div class="w-login-card">' +
-          '<div class="w-login-brand"><span class="w-logo">' + icon('bell', 14, 2) + '</span><span>Universal Notice</span></div>' +
+          '<div class="w-login-brand"><span class="w-logo">' + D.brandIcon(22) + '</span><span>Universal Notice</span></div>' +
           '<h1>登录控制台</h1>' +
           '<p class="w-login-sub">使用管理员账号登录你的私有通知服务</p>' +
           '<div class="field"><label class="label" for="w-login-user">用户名</label><input class="input" id="w-login-user" autocomplete="username" placeholder="admin" value="admin"></div>' +
@@ -2432,6 +2623,152 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
   });
 
   /* ============================================================
+     3b. web/api-keys —— 长期 API Key 管理
+     ============================================================ */
+  function nextApiKeyId() {
+    let max = 0;
+    D.data.apiKeys.forEach(function (k) { if (k.id > max) max = k.id; });
+    return max + 1;
+  }
+  function newApiKey() { return 'unk_' + randStr(43); }
+  function curlForKey(key) {
+    return [
+      'curl -X POST https://notice.example.com/api/v1/notify \\',
+      '  -H "Authorization: Bearer ' + key + '" \\',
+      '  -H "Content-Type: application/json" \\',
+      '  -d \'{',
+      '    "title": "部署完成",',
+      '    "body": "v1.2 已上线",',
+      '    "source": "github"',
+      '  }\''
+    ].join('\n');
+  }
+
+  function apiKeyRow(k) {
+    return '<tr>' +
+      '<td><div class="w-src-name">' + icon('key', 16) + '<span>' + esc(k.name) + '</span></div></td>' +
+      '<td><code>' + esc(k.key_prefix) + '…</code></td>' +
+      '<td class="nowrap">' + esc(D.fmtDate(k.created_at)) + '</td>' +
+      '<td>' + (k.last_used_at ? esc(D.fmtDateTime(k.last_used_at)) : '<span class="muted">从未使用</span>') + '</td>' +
+      '<td><div class="w-row-acts">' +
+        '<button class="w-link" type="button" data-k="rotate" data-id="' + k.id + '">轮换</button>' +
+        '<button class="w-link danger" type="button" data-k="del" data-id="' + k.id + '">删除</button>' +
+      '</div></td>' +
+    '</tr>';
+  }
+
+  function apiKeysBodyHtml() {
+    const rows = D.data.apiKeys.slice().sort(function (a, b) { return a.id - b.id; }).map(apiKeyRow).join('');
+    return '<div class="w-page">' +
+      '<div class="w-page-head">' +
+        '<div><h1 class="w-page-title">API Key</h1><p class="w-page-sub">长期推送凭证，与来源 Token 二选一。Key 只在创建或轮换时显示一次，服务端仅保存其 SHA-256 哈希。</p></div>' +
+        '<button class="btn btn-primary" id="w-key-new" type="button">' + icon('plus', 14) + '新建 API Key</button>' +
+      '</div>' +
+      '<div class="w-table-card"><div class="table-wrap"><table class="doc-table w-table">' +
+        '<thead><tr><th>名称</th><th>Key 前缀</th><th>创建时间</th><th>最近使用</th><th>操作</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="5"><div class="empty">还没有 API Key</div></td></tr>') + '</tbody>' +
+      '</table></div></div>' +
+      '<p class="w-page-foot">推送接口：<code>POST /api/v1/notify</code>，请求头 <code>Authorization: Bearer unk_…</code> 或 <code>X-API-Key: unk_…</code>；与来源 Token（<code>uns_…</code>）任选其一。</p>' +
+    '</div>';
+  }
+
+  function apiKeysHtml() { return shell('web/api-keys', 'API Key', '/api-keys', apiKeysBodyHtml(), false); }
+
+  function apiKeyModal(stageEl, title, sub, key) {
+    const wrap = openModal(stageEl,
+      '<div class="modal-head"><div><h3>' + esc(title) + '</h3><p>' + esc(sub) + '</p></div>' +
+      '<button class="modal-close" type="button" data-x aria-label="关闭">' + icon('x', 16) + '</button></div>' +
+      '<div class="modal-body">' +
+        '<div class="w-token-box"><code>' + esc(key) + '</code></div>' +
+        '<div class="row-between" style="margin-top:12px;align-items:center">' +
+          '<span class="hint">服务端只保存哈希，关闭后不再显示完整 Key。</span>' +
+          '<button class="btn btn-primary btn-sm" type="button" data-copy="' + esc(key) + '">' + icon('copy', 13) + '复制 Key</button>' +
+        '</div>' +
+        '<div class="w-code-head" style="margin-top:14px"><span class="mono small muted">curl 推送示例</span></div>' +
+        '<pre class="code-block"><code>' + esc(curlForKey(key)) + '</code></pre>' +
+        '<p class="hint" style="margin-top:10px">也可用 <code>X-API-Key: ' + esc(key) + '</code> 请求头；<code>source</code> 可选，省略时归入默认「API 推送」来源。</p>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn" type="button" data-x>我已保存，关闭</button></div>');
+    wrap.addEventListener('click', function (e) {
+      if (e.target.closest('[data-x]')) { closeModal(stageEl); repaintApiKeys(stageEl); }
+    });
+  }
+
+  function apiKeyFormModal(stageEl) {
+    const wrap = openModal(stageEl,
+      '<div class="modal-head"><div><h3>新建 API Key</h3><p>创建后生成一次性明文 Key，请立即复制保存。</p></div>' +
+      '<button class="modal-close" type="button" data-x aria-label="关闭">' + icon('x', 16) + '</button></div>' +
+      '<div class="modal-body">' +
+        '<div class="field"><label class="label" for="w-k-name">名称</label><input class="input" id="w-k-name" maxlength="40" placeholder="例如：GitHub 机器人"></div>' +
+        '<div class="err-text hidden" id="w-k-err" style="margin-top:10px"></div>' +
+      '</div>' +
+      '<div class="modal-foot"><button class="btn" type="button" data-x>取消</button><button class="btn btn-primary" type="button" id="w-k-save">创建 Key</button></div>');
+    const nameEl = wrap.querySelector('#w-k-name');
+    const errEl = wrap.querySelector('#w-k-err');
+    wrap.querySelector('#w-k-save').addEventListener('click', function () {
+      const name = nameEl.value.trim();
+      if (!name || name.length > 40) { errEl.textContent = '名称为 1–40 个字符'; errEl.classList.remove('hidden'); return; }
+      const key = newApiKey();
+      D.data.apiKeys.push({ id: nextApiKeyId(), name: name, key_prefix: key.slice(0, 10), created_at: new Date().toISOString(), last_used_at: null });
+      closeModal(stageEl);
+      repaintApiKeys(stageEl);
+      apiKeyModal(stageEl, 'API Key 已创建', '请立即复制保存，关闭后不再显示完整 Key。', key);
+      D.toast('已创建 API Key「' + name + '」');
+    });
+  }
+
+  function repaintApiKeys(stageEl) {
+    stageEl.innerHTML = apiKeysHtml();
+    apiKeysMount(stageEl);
+  }
+
+  function apiKeysMount(stageEl) {
+    const newBtn = stageEl.querySelector('#w-key-new');
+    if (newBtn) newBtn.addEventListener('click', function () { apiKeyFormModal(stageEl); });
+    Array.prototype.forEach.call(stageEl.querySelectorAll('[data-k]'), function (b) {
+      b.addEventListener('click', function () {
+        const act = b.getAttribute('data-k');
+        const k = D.data.apiKeys.filter(function (x) { return x.id === Number(b.getAttribute('data-id')); })[0];
+        if (!k) return;
+        if (act === 'rotate') {
+          const wrap = openModal(stageEl,
+            '<div class="modal-head"><div><h3>轮换 API Key「' + esc(k.name) + '」？</h3><p>旧 Key 立即失效，需更新所有使用脚本。</p></div><button class="modal-close" type="button" data-x aria-label="关闭">' + icon('x', 16) + '</button></div>' +
+            '<div class="modal-body"><p class="small text-2" style="line-height:1.65">轮换后生成新的明文 Key，只在本次弹窗中展示一次。</p></div>' +
+            '<div class="modal-foot"><button class="btn" type="button" data-x>取消</button><button class="btn btn-primary" type="button" id="w-k-rot-ok">轮换 Key</button></div>');
+          wrap.addEventListener('click', function (e) { if (e.target.closest('[data-x]')) closeModal(stageEl); });
+          wrap.querySelector('#w-k-rot-ok').addEventListener('click', function () {
+            const key = newApiKey();
+            k.key_prefix = key.slice(0, 10);
+            k.last_used_at = null;
+            closeModal(stageEl);
+            repaintApiKeys(stageEl);
+            apiKeyModal(stageEl, 'Key 已轮换 · ' + k.name, '旧 Key 已立即失效，请更新所有使用该 Key 的脚本。', key);
+            D.toast('已轮换「' + k.name + '」的 API Key');
+          });
+        } else if (act === 'del') {
+          const wrap = openModal(stageEl,
+            '<div class="modal-head"><div><h3>删除 API Key「' + esc(k.name) + '」？</h3><p>该 Key 立即失效，不可恢复。</p></div><button class="modal-close" type="button" data-x aria-label="关闭">' + icon('x', 16) + '</button></div>' +
+            '<div class="modal-body"><p class="small text-2" style="line-height:1.65">删除后使用该 Key 的推送将返回 <code>401</code>。</p></div>' +
+            '<div class="modal-foot"><button class="btn" type="button" data-x>取消</button><button class="btn btn-solid-danger" type="button" id="w-k-del-ok">' + icon('trash', 13) + '删除 Key</button></div>');
+          wrap.addEventListener('click', function (e) { if (e.target.closest('[data-x]')) closeModal(stageEl); });
+          wrap.querySelector('#w-k-del-ok').addEventListener('click', function () {
+            D.data.apiKeys = D.data.apiKeys.filter(function (x) { return x.id !== k.id; });
+            closeModal(stageEl);
+            repaintApiKeys(stageEl);
+            D.toast('已删除 API Key「' + k.name + '」');
+          });
+        }
+      });
+    });
+  }
+
+  D.registerView('web/api-keys', {
+    title: 'API Key',
+    render: function () { return apiKeysHtml(); },
+    mount: function (stageEl) { apiKeysMount(stageEl); }
+  });
+
+  /* ============================================================
      4. web/settings —— 设置（配对码 / 改密 / curl）
      ============================================================ */
   const CURL_SEND = [
@@ -2662,7 +2999,8 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
     return section('fmt-overview', '格式总览',
       '<p>消息的 <code>format</code> 字段决定正文如何渲染。缺省为 <code>text</code>；App 端与 Web 控制台按同一份规范分别渲染。</p>' +
       '<div class="table-wrap"><table class="d-table"><thead><tr><th>format</th><th>App 端渲染</th><th>Web 控制台渲染</th><th>适用场景</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="d-note">App 端 <code>html</code> 使用 WebView 加载，但强制关闭 JavaScript、DOM Storage 与文件访问，并禁止网络图片；Web 控制台会先用 DOMPurify 按白名单清洗再渲染。</div>');
+      '<div class="d-note">App 端 <code>html</code> 使用 WebView 加载，但强制关闭 JavaScript、DOM Storage 与文件访问，并禁止网络图片；Web 控制台会先用 DOMPurify 按白名单清洗再渲染。</div>' +
+      '<div class="d-note">推送鉴权：<code>POST /api/v1/notify</code> 接受来源 Token（<code>uns_…</code>）或长期 API Key（<code>unk_…</code>）作为 <code>Authorization: Bearer</code> 凭证，也可用 <code>X-API-Key</code> 请求头。</div>');
   }
 
   function previewInner() {
@@ -2740,7 +3078,7 @@ button.a-row:active, a.a-row:active { background: #f7f7f8; }
           '<div class="d-crumb">文档 / 接入参考</div>' +
           '<h1>消息格式与渲染规范</h1>' +
           '<p class="d-lead">定义 <code>POST /api/v1/notify</code> 支持的四种正文格式、HTML 白名单清洗规则、字段限制，以及优先级到 Android 通知渠道的映射。</p>' +
-          '<div class="d-meta">适用于 服务端 v1.0.0 · App 1.0.0 · Web 控制台 · 对应 docs/02-架构与接口契约.md 与 contracts/ws-protocol.md</div>' +
+          '<div class="d-meta">适用于 服务端 v1.2.0 · App 1.2.0 · Web 控制台 · 对应 docs/02-架构与接口契约.md 与 contracts/ws-protocol.md</div>' +
         '</header>' +
         overviewHtml() + previewHtml() + htmlCasesHtml() + fieldsHtml() + priorityHtml() +
       '</article>' +

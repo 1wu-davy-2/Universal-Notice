@@ -25,6 +25,7 @@ if HERE not in sys.path:
 import unotify  # noqa: E402
 
 GOOD_TOKEN = "uns_test_good_token_1234567890"
+GOOD_API_KEY = "unk_test_good_apikey_1234567890"
 
 
 class StubHandler(BaseHTTPRequestHandler):
@@ -73,7 +74,8 @@ class StubHandler(BaseHTTPRequestHandler):
         self._send_json(status, {"error": err})
 
     def _authorized(self):
-        return self.headers.get("Authorization") == "Bearer %s" % GOOD_TOKEN
+        auth = self.headers.get("Authorization")
+        return auth == "Bearer %s" % GOOD_TOKEN or auth == "Bearer %s" % GOOD_API_KEY
 
     # ---- 路由 ---------------------------------------------------------
     def do_GET(self):
@@ -152,7 +154,7 @@ class StubServerTestCase(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         old_env = {}
         if env is not None:
-            for key in ("UNOTIFY_URL", "UNOTIFY_TOKEN"):
+            for key in ("UNOTIFY_URL", "UNOTIFY_TOKEN", "UNOTIFY_API_KEY", "UNOTIFY_SOURCE"):
                 old_env[key] = os.environ.get(key)
                 if key in env:
                     os.environ[key] = env[key]
@@ -647,6 +649,94 @@ class CliTests(StubServerTestCase):
                 unotify._priority_value(bad)
 
 
+class ApiKeyTests(StubServerTestCase):
+    """v1.2：长期 API Key（unk_）推送：鉴权头、source、互斥校验、环境变量读取。"""
+
+    def test_mutex_token_and_api_key(self):
+        with self.assertRaises(ValueError):
+            unotify.UnotifyClient(self.url, token=GOOD_TOKEN, api_key=GOOD_API_KEY)
+
+    def test_api_key_send_uses_bearer_and_source(self):
+        client = unotify.UnotifyClient(self.url, api_key=GOOD_API_KEY, source="github", timeout=5)
+        resp = client.send(title="部署完成", body="v1.2 已上线")
+        self.assertEqual(resp["seq"], 5)
+        req = self.last_request()
+        self.assertEqual(req["headers"]["authorization"], "Bearer %s" % GOOD_API_KEY)
+        self.assertEqual(req["json"]["source"], "github")
+        self.assertEqual(req["json"]["title"], "部署完成")
+
+    def test_api_key_send_without_source_omits_field(self):
+        client = unotify.UnotifyClient(self.url, api_key=GOOD_API_KEY, timeout=5)
+        client.send(title="t", body="b")
+        self.assertNotIn("source", self.last_request()["json"])
+
+    def test_api_key_ping(self):
+        client = unotify.UnotifyClient(self.url, api_key=GOOD_API_KEY, source="github", timeout=5)
+        resp = client.ping()
+        self.assertIs(resp["ok"], True)
+        req = self.last_request()
+        self.assertEqual(req["method"], "GET")
+        self.assertEqual(req["headers"]["authorization"], "Bearer %s" % GOOD_API_KEY)
+
+    def test_from_env_api_key(self):
+        old = {k: os.environ.get(k) for k in
+               ("UNOTIFY_URL", "UNOTIFY_TOKEN", "UNOTIFY_API_KEY", "UNOTIFY_SOURCE")}
+        try:
+            os.environ["UNOTIFY_URL"] = self.url
+            os.environ.pop("UNOTIFY_TOKEN", None)
+            os.environ["UNOTIFY_API_KEY"] = GOOD_API_KEY
+            os.environ["UNOTIFY_SOURCE"] = "github"
+            client = unotify.UnotifyClient.from_env()
+            self.assertEqual(client.token, "")
+            self.assertEqual(client.api_key, GOOD_API_KEY)
+            self.assertEqual(client.source, "github")
+            self.assertEqual(client.ping()["source"]["slug"], "mail")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    def test_cli_api_key_and_source(self):
+        code, out, err = self.run_cli(
+            ["--url", self.url, "--api-key", GOOD_API_KEY, "--source", "github",
+             "send", "--title", "API Key 推送", "--body", "b", "--json"],
+            env={},
+        )
+        self.assertEqual(code, 0, err)
+        req = self.last_request()
+        self.assertEqual(req["headers"]["authorization"], "Bearer %s" % GOOD_API_KEY)
+        self.assertEqual(req["json"]["source"], "github")
+        self.assertEqual(req["json"]["title"], "API Key 推送")
+
+    def test_cli_api_key_env(self):
+        env = {"UNOTIFY_URL": self.url, "UNOTIFY_API_KEY": GOOD_API_KEY, "UNOTIFY_SOURCE": "ci"}
+        code, out, err = self.run_cli(["send", "--title", "env", "--body", "b"], env=env)
+        self.assertEqual(code, 0, err)
+        req = self.last_request()
+        self.assertEqual(req["headers"]["authorization"], "Bearer %s" % GOOD_API_KEY)
+        self.assertEqual(req["json"]["source"], "ci")
+
+    def test_cli_token_and_api_key_mutex(self):
+        code, out, err = self.run_cli(
+            ["--url", self.url, "--token", GOOD_TOKEN, "--api-key", GOOD_API_KEY,
+             "send", "--title", "t", "--body", "b"],
+            env={},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("不能同时提供", err)
+        self.assertEqual(self.httpd.requests, [])
+
+    def test_cli_missing_credential(self):
+        code, out, err = self.run_cli(["send", "--title", "t", "--body", "b"],
+                                      env={"UNOTIFY_URL": self.url})
+        self.assertEqual(code, 1)
+        self.assertIn("UNOTIFY_TOKEN", err)
+        self.assertIn("UNOTIFY_API_KEY", err)
+        self.assertEqual(self.httpd.requests, [])
+
+
 class V11Tests(StubServerTestCase):
     """v1.1：format=image/auto、定时提醒三参数、notify_at 输出。"""
 
@@ -749,7 +839,7 @@ class V11Tests(StubServerTestCase):
         self.assertIn("notify_at=2026-12-27T14:00:00Z", out)
 
     def test_version(self):
-        self.assertEqual(unotify.__version__, "1.1.0")
+        self.assertEqual(unotify.__version__, "1.2.0")
 
 
 if __name__ == "__main__":

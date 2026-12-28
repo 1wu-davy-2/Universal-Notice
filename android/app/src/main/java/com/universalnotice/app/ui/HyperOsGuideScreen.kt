@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HyperOsGuideScreen(onBack: () -> Unit) {
+fun HyperOsGuideScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
 
     Scaffold(
@@ -45,8 +45,10 @@ fun HyperOsGuideScreen(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text("HyperOS 设置指引") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
                     }
                 }
             )

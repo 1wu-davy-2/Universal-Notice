@@ -22,6 +22,7 @@ from .config import Settings
 from .db import Database, utc_now
 from .errors import ApiError, validation_error_from_pydantic
 from .ratelimit import SlidingWindowLimiter
+from .routes import api_keys as api_key_routes
 from .routes import auth as auth_routes
 from .routes import messages as message_routes
 from .routes import notify as notify_routes
@@ -209,6 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth_routes.router)
     app.include_router(source_routes.router)
+    app.include_router(api_key_routes.router)
     app.include_router(notify_routes.router)
     app.include_router(message_routes.router)
     app.include_router(settings_routes.router)

@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { getToken } from './api';
 import Layout from './components/Layout';
+import ApiKeysPage from './pages/ApiKeysPage';
 import InboxPage from './pages/InboxPage';
 import LoginPage from './pages/LoginPage';
 import SettingsPage from './pages/SettingsPage';
@@ -29,6 +30,7 @@ export default function App() {
         >
           <Route path="/" element={<InboxPage />} />
           <Route path="/sources" element={<SourcesPage />} />
+          <Route path="/api-keys" element={<ApiKeysPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

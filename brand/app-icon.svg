@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  万能通知 · 品牌图标母版（v1.2）
+  - 形状：平台会自行裁切 squircle / 圆形，这里画满版圆角仅用于展示与网页/App 内联。
+  - 配色：品牌橙 #FF6900 + 纯白图形；右上角缺口 + 白点 = “未读 / 提醒” 语义。
+  - 使用：Android adaptive icon 前景 = 仅 <g> 中的图形（安全区 66/108 居中）；
+          网页/Demo 内联时直接使用整张 SVG。
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="万能通知">
+  <rect width="108" height="108" rx="25" fill="#FF6900"/>
+  <g fill="#FFFFFF">
+    <g transform="translate(28.2 28.7) scale(2.15)">
+      <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+    </g>
+  </g>
+  <!-- 未读圆点：先以背景色开一个缺口，再放白点 -->
+  <circle cx="75" cy="31.5" r="11" fill="#FF6900"/>
+  <circle cx="75" cy="31.5" r="6.4" fill="#FFFFFF"/>
+</svg>

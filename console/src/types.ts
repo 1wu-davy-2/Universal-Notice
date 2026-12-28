@@ -71,6 +71,29 @@ export interface SourceUpdateRequest {
   enabled?: boolean;
 }
 
+/** 长期推送 API Key（控制台「API Key」页；明文仅在创建/轮换时返回一次）。 */
+export interface ApiKey {
+  id: number;
+  name: string;
+  key_prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface ApiKeyList {
+  items: ApiKey[];
+}
+
+export interface ApiKeyCreateRequest {
+  name: string;
+}
+
+/** POST /api/v1/api-keys 与 .../rotate 的返回：api_key 元信息 + 一次性明文 key。 */
+export interface ApiKeyWithKey {
+  api_key: ApiKey;
+  key: string;
+}
+
 export interface Action {
   type: 'copy' | 'open';
   label: string;

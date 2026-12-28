@@ -1429,6 +1429,46 @@ textarea {
   gap: 6px;
 }
 
+/* ============================ API Key 页 ============================ */
+
+.api-keys-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.api-keys-page .page-head {
+  margin-bottom: 4px;
+}
+
+.text-3 {
+  color: var(--text-3);
+}
+
+.curl-block {
+  margin: 10px 0 4px;
+}
+
+.curl-code {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--code-text);
+}
+
+.curl-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
 /* ============================ 设置页 ============================ */
 
 .settings-page {

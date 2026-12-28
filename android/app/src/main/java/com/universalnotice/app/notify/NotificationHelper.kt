@@ -30,10 +30,11 @@ import com.universalnotice.app.util.parseIsoMillis
  * 通知渠道创建、发通知、取消、构建 actions、纯文本摘要。
  *
  * 渠道（docs/02 §5）：
- *   messages_low     IMPORTANCE_LOW     低优先级通知   priority 1–2
- *   messages_default IMPORTANCE_DEFAULT 普通通知       priority 3
- *   messages_high    IMPORTANCE_HIGH    高优先级通知   priority 4–5
- *   connection       IMPORTANCE_LOW     连接状态（不显示角标）
+ *   messages_low      IMPORTANCE_LOW     低优先级通知   priority 1–2
+ *   messages_default  IMPORTANCE_DEFAULT 普通通知       priority 3
+ *   messages_high     IMPORTANCE_HIGH    高优先级通知   priority 4
+ *   messages_urgent   IMPORTANCE_HIGH    紧急通知       priority 5（可绕过勿扰）
+ *   connection        IMPORTANCE_LOW     连接状态（不显示角标）
  */
 object NotificationHelper {
 
@@ -42,6 +43,7 @@ object NotificationHelper {
     const val CHANNEL_LOW = "messages_low"
     const val CHANNEL_DEFAULT = "messages_default"
     const val CHANNEL_HIGH = "messages_high"
+    const val CHANNEL_URGENT = "messages_urgent"
     const val CHANNEL_CONNECTION = "connection"
 
     /**
@@ -50,7 +52,7 @@ object NotificationHelper {
      */
     const val CONNECTION_NOTIFICATION_ID: Int = NotifyIds.CONNECTION_NOTIFICATION_ID
 
-    private const val DEFAULT_COLOR = 0xFF3B82F6.toInt()
+    private const val DEFAULT_COLOR = 0xFFFF6900.toInt()
     private const val SUMMARY_MAX = 1500
     private const val PREVIEW_MAX = 160
 
@@ -69,6 +71,14 @@ object NotificationHelper {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_HIGH, "高优先级通知", NotificationManager.IMPORTANCE_HIGH)
             )
+            val urgent = NotificationChannel(CHANNEL_URGENT, "紧急通知", NotificationManager.IMPORTANCE_HIGH)
+            urgent.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            try {
+                urgent.setBypassDnd(true)
+            } catch (e: Exception) {
+                Log.w(TAG, "urgent channel bypassDnd failed: ${e.message}")
+            }
+            nm.createNotificationChannel(urgent)
             val conn = NotificationChannel(CHANNEL_CONNECTION, "连接状态", NotificationManager.IMPORTANCE_LOW)
             conn.setShowBadge(false)
             conn.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -81,8 +91,13 @@ object NotificationHelper {
     fun channelForPriority(priority: Int): String = when {
         priority <= 2 -> CHANNEL_LOW
         priority == 3 -> CHANNEL_DEFAULT
+        priority == 5 -> CHANNEL_URGENT
         else -> CHANNEL_HIGH
     }
+
+    /** 参与验证码提取的正文：image 格式正文是图片 URL，不参与提取，避免路径被误判为编码。 */
+    private fun extractableBody(msg: MessageDto): String =
+        if (PlainText.normalizeFormat(msg.format) == "image") "" else PlainText.summary(msg.body, msg.format)
 
     fun parseColorSafe(hex: String?): Int {
         if (hex.isNullOrBlank()) return DEFAULT_COLOR
@@ -144,14 +159,13 @@ object NotificationHelper {
             .toList()
         if (fromMsg.isNotEmpty()) return fromMsg
 
-        val code = msg.code?.trim().orEmpty()
+        val code = CodeExtractor.extractFor(
+            msg.code,
+            msg.title,
+            extractableBody(msg)
+        ).orEmpty()
         if (code.isNotEmpty()) {
             return listOf(ActionDto(type = "copy", label = "复制验证码", value = code))
-        }
-
-        val extracted = CodeExtractor.extract("${msg.title}\n${PlainText.summary(msg.body, msg.format)}")
-        if (!extracted.isNullOrEmpty()) {
-            return listOf(ActionDto(type = "copy", label = "复制验证码", value = extracted))
         }
         return emptyList()
     }
@@ -178,7 +192,26 @@ object NotificationHelper {
             } else {
                 PlainText.notifySummary(msg.body, msg.format)
             }
-            val shortText = PlainText.preview(fullText.ifEmpty { msg.title }, PREVIEW_MAX)
+            val extractedCode = CodeExtractor.extractFor(
+                msg.code,
+                msg.title,
+                extractableBody(msg)
+            ).orEmpty()
+            // 提取到验证码时正文首行优先展示「验证码：<code>」，其次为原有摘要；image 摘要不回归
+            val bigText = if (extractedCode.isNotEmpty()) {
+                PlainText.truncate(
+                    "验证码：$extractedCode\n${fullText.ifEmpty { msg.title }}",
+                    SUMMARY_MAX
+                )
+            } else {
+                fullText.ifEmpty { msg.title }
+            }
+            val baseShort = PlainText.preview(fullText.ifEmpty { msg.title }, PREVIEW_MAX)
+            val shortText = if (extractedCode.isNotEmpty()) {
+                PlainText.preview("验证码 $extractedCode · $baseShort", PREVIEW_MAX)
+            } else {
+                baseShort
+            }
 
             val notificationId = msg.seq.toInt()
             val channel = channelForPriority(msg.priority)
@@ -210,7 +243,7 @@ object NotificationHelper {
                 .setSmallIcon(R.drawable.ic_stat_notice)
                 .setContentTitle(title)
                 .setContentText(shortText)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(fullText.ifEmpty { msg.title }))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
                 .setColor(parseColorSafe(source.color))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(!reAlert)
@@ -277,7 +310,7 @@ object NotificationHelper {
         val demo = MessageDto(
             id = "LOCALTEST$seq",
             seq = seq,
-            source = MessageSourceDto(id = 0, slug = "test", name = "测试来源", icon = "🧪", color = "#3B82F6"),
+            source = MessageSourceDto(id = 0, slug = "test", name = "测试来源", icon = "🧪", color = "#FF6900"),
             title = "测试通知",
             body = "**通知链路正常**：点击下方「复制验证码」按钮试试。\n\n- 验证码：`123456`\n- 这是本机发出的演示通知",
             format = "markdown",

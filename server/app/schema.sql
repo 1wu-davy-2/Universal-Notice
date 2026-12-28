@@ -63,6 +63,19 @@ CREATE TABLE IF NOT EXISTS pairing_codes (
   attempts   INTEGER NOT NULL DEFAULT 0
 );
 
+-- v1.2.0: 长期推送 API Key（仅推送用，不可调 session 接口）。
+CREATE TABLE IF NOT EXISTS api_keys (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  key_hash     TEXT NOT NULL UNIQUE,
+  key_prefix   TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
+
 -- 用户级设置（v1.1 新增；当前为个人单用户部署，所有来源共享管理员设置行）。
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id       INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

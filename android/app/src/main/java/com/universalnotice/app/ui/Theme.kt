@@ -7,15 +7,18 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+/** 品牌橙（与 brand/app-icon.svg 一致）。 */
+val BrandOrange = Color(0xFFFF6900)
+
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF2563EB),
+    primary = Color(0xFFFF6900),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDBEAFE),
-    onPrimaryContainer = Color(0xFF1E3A8A),
-    secondary = Color(0xFF475569),
+    primaryContainer = Color(0xFFFFE8D6),
+    onPrimaryContainer = Color(0xFF7A2E00),
+    secondary = Color(0xFF5B534E),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE2E8F0),
-    onSecondaryContainer = Color(0xFF1E293B),
+    secondaryContainer = Color(0xFFE8E0DA),
+    onSecondaryContainer = Color(0xFF1E1A17),
     background = Color(0xFFF8FAFC),
     onBackground = Color(0xFF0F172A),
     surface = Color(0xFFFFFFFF),
@@ -28,14 +31,14 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF60A5FA),
-    onPrimary = Color(0xFF0B1220),
-    primaryContainer = Color(0xFF1E3A8A),
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = Color(0xFF94A3B8),
-    onSecondary = Color(0xFF0B1220),
-    secondaryContainer = Color(0xFF1E293B),
-    onSecondaryContainer = Color(0xFFE2E8F0),
+    primary = Color(0xFFFF8A47),
+    onPrimary = Color(0xFF2A1200),
+    primaryContainer = Color(0xFF5A2A05),
+    onPrimaryContainer = Color(0xFFFFDBC5),
+    secondary = Color(0xFFB8AAA1),
+    onSecondary = Color(0xFF1E1A17),
+    secondaryContainer = Color(0xFF2E2621),
+    onSecondaryContainer = Color(0xFFE8E0DA),
     background = Color(0xFF0F1419),
     onBackground = Color(0xFFE6EDF3),
     surface = Color(0xFF161B22),
@@ -58,8 +61,8 @@ fun UniversalNoticeTheme(
     )
 }
 
-/** 把 "#RRGGBB" 解析为 Compose Color；非法值返回 fallback。 */
-fun parseColorSafe(hex: String?, fallback: Color = Color(0xFF3B82F6)): Color {
+/** 把 "#RRGGBB" 解析为 Compose Color；非法值返回 fallback（默认品牌橙）。 */
+fun parseColorSafe(hex: String?, fallback: Color = BrandOrange): Color {
     if (hex.isNullOrBlank()) return fallback
     return try {
         Color(android.graphics.Color.parseColor(hex.trim()))

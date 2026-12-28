@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Universal Notice API",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "description": "万能通知 Universal Notice v1 REST 契约。详细行为、校验规则与示例见 docs/02-架构与接口契约.md。WebSocket 见 contracts/ws-protocol.md。"
   },
   "servers": [
@@ -13,6 +13,7 @@
     {"name": "system"},
     {"name": "auth"},
     {"name": "sources"},
+    {"name": "api-keys"},
     {"name": "notify"},
     {"name": "messages"}
   ],
@@ -157,11 +158,55 @@
         }
       }
     },
+    "/api/v1/api-keys": {
+      "get": {
+        "tags": ["api-keys"],
+        "summary": "API Key 列表（不含已吊销）",
+        "responses": {
+          "200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiKeyList"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"}
+        }
+      },
+      "post": {
+        "tags": ["api-keys"],
+        "summary": "创建 API Key（明文只返回一次）",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiKeyCreateRequest"}}}},
+        "responses": {
+          "201": {"description": "已创建", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiKeyWithKey"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "422": {"$ref": "#/components/responses/ValidationError"}
+        }
+      }
+    },
+    "/api/v1/api-keys/{id}": {
+      "parameters": [{"$ref": "#/components/parameters/ApiKeyId"}],
+      "delete": {
+        "tags": ["api-keys"],
+        "summary": "吊销 API Key（软删除）",
+        "responses": {
+          "204": {"description": "已吊销"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/api-keys/{id}/rotate": {
+      "parameters": [{"$ref": "#/components/parameters/ApiKeyId"}],
+      "post": {
+        "tags": ["api-keys"],
+        "summary": "轮换 API Key（旧 Key 立即失效）",
+        "responses": {
+          "200": {"description": "新 Key（仅此一次）", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApiKeyWithKey"}}}},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"}
+        }
+      }
+    },
     "/api/v1/notify": {
       "post": {
         "tags": ["notify"],
-        "summary": "推送一条通知（来源 Token）",
-        "security": [{"sourceToken": []}],
+        "summary": "推送一条通知（来源 Token uns_ 或 API Key unk_）",
+        "security": [{"sourceToken": []}, {"apiKey": []}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NotifyRequest"}}}},
         "responses": {
           "200": {"description": "dedup_key 命中，已原地更新", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NotifyResponse"}}}},
@@ -177,8 +222,8 @@
     "/api/v1/notify/ping": {
       "get": {
         "tags": ["notify"],
-        "summary": "来源 Token 自检",
-        "security": [{"sourceToken": []}],
+        "summary": "推送凭证自检（来源 Token 或 API Key）",
+        "security": [{"sourceToken": []}, {"apiKey": []}],
         "responses": {
           "200": {"description": "Token 有效", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SourcePing"}}}},
           "401": {"$ref": "#/components/responses/Unauthorized"},
@@ -330,10 +375,12 @@
   "components": {
     "securitySchemes": {
       "bearerAuth": {"type": "http", "scheme": "bearer", "description": "会话 Token（un_ 前缀）"},
-      "sourceToken": {"type": "http", "scheme": "bearer", "description": "来源 Token（uns_ 前缀）；同时接受 X-Source-Token 头"}
+      "sourceToken": {"type": "http", "scheme": "bearer", "description": "来源 Token（uns_ 前缀）；同时接受 X-Source-Token 头"},
+      "apiKey": {"type": "http", "scheme": "bearer", "description": "长期推送 API Key（unk_ 前缀）；同时接受 X-API-Key 头"}
     },
     "parameters": {
       "SourceId": {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
+      "ApiKeyId": {"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}},
       "MessageId": {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
       "Topic": {"name": "topic", "in": "path", "required": true, "schema": {"type": "string"}, "description": "来源 slug"}
     },
@@ -411,6 +458,20 @@
       },
       "RotateTokenResponse": {"type": "object", "required": ["token", "token_prefix"], "properties": {"token": {"type": "string", "pattern": "^uns_"}, "token_prefix": {"type": "string"}}},
       "SourcePing": {"type": "object", "required": ["ok", "source"], "properties": {"ok": {"type": "boolean", "const": true}, "source": {"$ref": "#/components/schemas/Source"}}},
+      "ApiKey": {
+        "type": "object",
+        "required": ["id", "name", "key_prefix", "created_at", "last_used_at"],
+        "properties": {
+          "id": {"type": "integer"},
+          "name": {"type": "string"},
+          "key_prefix": {"type": "string"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "last_used_at": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
+      "ApiKeyList": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/ApiKey"}}}},
+      "ApiKeyCreateRequest": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 40, "description": "1–40 字符；纯空白视为无效"}}},
+      "ApiKeyWithKey": {"type": "object", "required": ["api_key", "key"], "properties": {"api_key": {"$ref": "#/components/schemas/ApiKey"}, "key": {"type": "string", "pattern": "^unk_"}}},
       "Action": {
         "type": "object",
         "required": ["type", "label", "value"],
@@ -432,6 +493,7 @@
           "actions": {"type": "array", "maxItems": 3, "items": {"$ref": "#/components/schemas/Action"}},
           "click_url": {"type": "string", "format": "uri", "maxLength": 2048},
           "dedup_key": {"type": "string", "maxLength": 64},
+          "source": {"type": "string", "maxLength": 32, "description": "可选；API Key 推送时指定来源 slug，省略则归入默认 `api` 来源；来源 Token 推送时该字段被忽略"},
           "ttl_seconds": {"type": "integer", "minimum": 60, "maximum": 2592000},
           "remind_at": {"type": "string", "format": "date-time", "description": "ISO8601 提醒时刻；无时区按用户时区解释；与 remind_after_seconds/remind_time 互斥"},
           "remind_after_seconds": {"type": "integer", "minimum": 1, "maximum": 2592000, "description": "相对当前时刻延迟秒数；与 remind_at/remind_time 互斥"},

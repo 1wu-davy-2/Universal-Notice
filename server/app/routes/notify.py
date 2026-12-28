@@ -12,8 +12,8 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from starlette.datastructures import Headers
 
-from ..auth import SourceContext, authenticate_source
-from ..db import Database
+from ..auth import SourceContext, authenticate_push, resolve_push_source
+from ..db import Database, utc_now
 from ..errors import ApiError, validation_error_from_pydantic
 from ..models import ActionModel, MessageFormat, NotifyRequest, NtfyJsonBody, normalize_priority
 from ..ratelimit import SlidingWindowLimiter
@@ -75,21 +75,41 @@ def _payload_from_notify(model: NotifyRequest) -> PushPayload:
     )
 
 
+async def _touch_api_key(db: Database, api_key_id: int | None) -> None:
+    """Stamp ``last_used_at`` after a successful push (revoked keys are skipped)."""
+    if api_key_id is None:
+        return
+    await db.execute(
+        "UPDATE api_keys SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL",
+        (utc_now(), api_key_id),
+    )
+
+
 @router.post("/notify")
 async def notify(request: Request) -> JSONResponse:
-    """Publish a notification using a source token.
+    """Publish a notification.
 
-    Order matters and is part of the contract: token/source -> rate limit ->
-    payload validation -> body size -> persist.
+    Source token (``uns_``) order: token -> rate limit -> payload validation ->
+    body size -> persist (v1.1 preserved). API key (``unk_``) order: credential
+    check -> payload validation -> source resolution -> rate limit -> persist;
+    ``last_used_at`` is stamped only after a successful push.
     """
-    source = await authenticate_source(request)
-    await _enforce_rate_limit(request, source)
+    credential = await authenticate_push(request)
+    if credential.kind == "source":
+        await _enforce_rate_limit(request, credential.source)
 
     data = await _parse_json_body(request)
     try:
         model = NotifyRequest.model_validate(data)
     except ValidationError as exc:
         raise validation_error_from_pydantic(exc) from None
+
+    if credential.source is not None:
+        source = credential.source
+    else:
+        source = await resolve_push_source(_state(request).db, model.source)
+    if credential.kind == "api_key":
+        await _enforce_rate_limit(request, source)
 
     result = await push_message(
         _state(request).db,
@@ -98,6 +118,7 @@ async def notify(request: Request) -> JSONResponse:
         source,
         _payload_from_notify(model),
     )
+    await _touch_api_key(_state(request).db, credential.api_key_id)
     body = {
         "id": result.id,
         "seq": result.seq,
@@ -111,7 +132,11 @@ async def notify(request: Request) -> JSONResponse:
 
 @router.get("/notify/ping")
 async def notify_ping(request: Request) -> dict[str, Any]:
-    source = await authenticate_source(request)
+    credential = await authenticate_push(request)
+    if credential.source is not None:
+        source = credential.source
+    else:
+        source = await resolve_push_source(_state(request).db, None)
     return {"ok": True, "source": source.as_dict()}
 
 

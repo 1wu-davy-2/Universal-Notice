@@ -13,6 +13,7 @@ import time
 
 SESSION_TOKEN_PREFIX = "un_"
 SOURCE_TOKEN_PREFIX = "uns_"
+API_KEY_PREFIX = "unk_"
 TOKEN_PREFIX_LENGTH = 10
 
 PBKDF2_ALGORITHM = "pbkdf2_sha256"
@@ -43,6 +44,11 @@ def generate_session_token() -> str:
 def generate_source_token() -> str:
     """``uns_`` + 43 URL-safe characters."""
     return _random_token(SOURCE_TOKEN_PREFIX)
+
+
+def generate_api_key() -> str:
+    """``unk_`` + 43 URL-safe characters (long-lived push API key)."""
+    return _random_token(API_KEY_PREFIX)
 
 
 def hash_token(token: str) -> str:

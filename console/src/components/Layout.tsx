@@ -46,6 +46,9 @@ export default function Layout() {
             <NavLink to="/sources" className={navClass}>
               来源
             </NavLink>
+            <NavLink to="/api-keys" className={navClass}>
+              API Key
+            </NavLink>
             <NavLink to="/settings" className={navClass}>
               设置
             </NavLink>

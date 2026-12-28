@@ -1,12 +1,12 @@
 # SDK 与示例（`sdk/`）
 
-万能通知 Universal Notice 的接入工具。接入只认两样东西：**服务地址**（如 `https://notice.example.com`）和**来源 Token**（`uns_` 开头，在控制台「来源」页创建来源时**只显示一次**）。
+万能通知 Universal Notice 的接入工具。接入需要两样东西：**服务地址**（如 `https://notice.example.com`）和**推送凭证**——要么是来源 Token（`uns_` 开头，控制台「来源」页创建，只显示一次），要么是长期 API Key（`unk_` 开头，控制台「API Key」页创建，只显示一次）；二者互斥。
 
 ```
 sdk/
 ├── python/
 │   ├── unotify.py       # 单文件 Python SDK + CLI（纯标准库，Python ≥ 3.8）
-│   └── test_unotify.py  # 46 个 unittest（本地 http.server 桩）
+│   └── test_unotify.py  # 55 个 unittest（本地 http.server 桩）
 ├── examples/
 │   ├── send.sh          # bash + curl
 │   ├── send.mjs         # Node 18+ 原生 fetch
@@ -19,6 +19,9 @@ sdk/
 ```bash
 export UNOTIFY_URL="https://notice.example.com"     # 本地调试：http://127.0.0.1:8080
 export UNOTIFY_TOKEN="uns_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+# 或用长期 API Key（与 UNOTIFY_TOKEN 互斥）：
+export UNOTIFY_API_KEY="unk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+export UNOTIFY_SOURCE="github"                       # 可选：归属来源 slug，仅 API Key 推送有效
 ```
 
 Windows PowerShell：
@@ -26,6 +29,8 @@ Windows PowerShell：
 ```powershell
 $env:UNOTIFY_URL="https://notice.example.com"
 $env:UNOTIFY_TOKEN="uns_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+# 或：$env:UNOTIFY_API_KEY="unk_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+# 可选：$env:UNOTIFY_SOURCE="github"
 ```
 
 先自检 Token（失败退出码 1，不会发消息）：
@@ -36,6 +41,38 @@ python sdk/python/unotify.py ping
 ```
 
 也可以不装 Python，直接用 curl 自检：`curl -H "Authorization: Bearer $UNOTIFY_TOKEN" $UNOTIFY_URL/api/v1/notify/ping`。
+
+### 长期 API Key 推送（v1.2）
+
+API Key 适合放在脚本、CI 或服务器上长期推送；它**不能**登录控制台。创建/轮换时明文只展示一次，服务端仅存哈希。
+
+```python
+from unotify import UnotifyClient
+
+client = UnotifyClient(
+    "https://notice.example.com",
+    api_key="unk_xxx",        # 或环境变量 UNOTIFY_API_KEY
+    source="github",          # 可选：归属来源 slug；不传则归入默认「API 推送」来源
+)
+client.send(title="部署完成", body="v1.2 已上线")
+```
+
+CLI：
+
+```bash
+python sdk/python/unotify.py send --api-key unk_xxx --source github \
+  --title "部署完成" --body "v1.2 已上线"
+# 或用环境变量：UNOTIFY_API_KEY / UNOTIFY_SOURCE
+```
+
+curl 等价写法（`Authorization: Bearer` 与 `X-API-Key` 头二选一）：
+
+```bash
+curl -X POST "$UNOTIFY_URL/api/v1/notify" \
+  -H "Authorization: Bearer unk_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"部署完成","body":"v1.2 已上线","source":"github"}'
+```
 
 ## 2. 库用法（Python）
 
@@ -55,7 +92,7 @@ except UnotifyError as e:
 
 | 方法 | 说明 |
 |---|---|
-| `UnotifyClient(base_url, token)` | 构造客户端（`base_url` 末尾斜杠自动去掉，不写协议默认补 `http://`） |
+| `UnotifyClient(base_url, token=None, *, api_key=None, source=None, timeout=...)` | 构造客户端（`token` 与 `api_key` 互斥；`source` 为可选归属来源 slug，仅 API Key 推送写入 body；`base_url` 末尾斜杠自动去掉，不写协议默认补 `http://`） |
 | `.send(**fields) -> dict` | 调用 `POST /api/v1/notify`，字段同契约（值为 `None` 的忽略；别名 `click`→`click_url`、`ttl`→`ttl_seconds`） |
 | `.send_code(code, title="验证码", source_hint=None, ttl_seconds=600)` | Markdown 正文 + `priority=high` + `code` + 「复制验证码」动作 + TTL |
 | `.send_report_file(path, title, format="markdown", priority="default")` | 读 UTF-8 文件作为正文（日报/周报） |
@@ -78,7 +115,7 @@ python sdk/python/unotify.py test            # 内置测试通知（标题「万
 ```
 
 `send` 参数：`--title`、`--body` / `--body-file PATH`（`-` 读 stdin，与 `--body` 互斥）、`--format {text,markdown,html,code,image,auto}`（`image` 的 `body` 为图片 URL；`auto` 由服务端解析）、`--priority {min,low,default,high,urgent,1..5}`、`--tag`（多次或逗号分隔）、`--code`、`--copy "标签=值"`（多次；省略标签如 `--copy 482913` → 「复制验证码」）、`--click URL`、`--dedup-key KEY`、`--ttl SECONDS`、定时提醒（三者互斥）`--remind-at ISO8601` / `--remind-after-seconds SECONDS`（1..2592000）/ `--remind-time HH:MM`、`--json`。
-全局参数 `--url` / `--token` 优先于环境变量 `UNOTIFY_URL` / `UNOTIFY_TOKEN`，可写在子命令前或后。
+全局参数 `--url` / `--token` / `--api-key` / `--source` 优先于环境变量 `UNOTIFY_URL` / `UNOTIFY_TOKEN` / `UNOTIFY_API_KEY` / `UNOTIFY_SOURCE`，可写在子命令前或后。`--token`（含 `UNOTIFY_TOKEN`）与 `--api-key`（含 `UNOTIFY_API_KEY`）同时给出会报错退出。
 退出码：`0` 成功；`1` 网络错误或服务端返回非 2xx（错误解析 `{"error":{...}}` 打印到 stderr）；`2` 参数错误。
 
 ## 4. 五个场景配方

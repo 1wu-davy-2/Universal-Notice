@@ -9,7 +9,7 @@ from typing import Any, Sequence
 
 import aiosqlite
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -42,6 +42,7 @@ async def _migrate(conn: aiosqlite.Connection) -> None:
 
     v1 -> v2: add ``messages.notify_at`` / ``messages.notified_at`` and backfill
     existing rows so old messages still appear as delivered.
+    v2 -> v3: add ``api_keys`` table (long-lived push API keys).
     """
     cur = await conn.execute("PRAGMA user_version")
     try:
@@ -50,21 +51,35 @@ async def _migrate(conn: aiosqlite.Connection) -> None:
     finally:
         await cur.close()
 
-    if version >= SCHEMA_VERSION:
-        return
+    if version < 2:
+        columns = await _table_columns(conn, "messages")
+        if "notify_at" not in columns:
+            await conn.execute("ALTER TABLE messages ADD COLUMN notify_at TEXT")
+        if "notified_at" not in columns:
+            await conn.execute("ALTER TABLE messages ADD COLUMN notified_at TEXT")
+        # Backfill: every pre-existing message is already delivered at its creation time.
+        await conn.execute("UPDATE messages SET notify_at = created_at WHERE notify_at IS NULL")
+        await conn.execute("UPDATE messages SET notified_at = created_at WHERE notified_at IS NULL")
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_messages_scheduled ON messages(notified_at, notify_at)"
+        )
+        await conn.execute("PRAGMA user_version = 2")
 
-    columns = await _table_columns(conn, "messages")
-    if "notify_at" not in columns:
-        await conn.execute("ALTER TABLE messages ADD COLUMN notify_at TEXT")
-    if "notified_at" not in columns:
-        await conn.execute("ALTER TABLE messages ADD COLUMN notified_at TEXT")
-    # Backfill: every pre-existing message is already delivered at its creation time.
-    await conn.execute("UPDATE messages SET notify_at = created_at WHERE notify_at IS NULL")
-    await conn.execute("UPDATE messages SET notified_at = created_at WHERE notified_at IS NULL")
-    await conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_messages_scheduled ON messages(notified_at, notify_at)"
-    )
-    await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    if version < 3:
+        await conn.execute(
+            """CREATE TABLE IF NOT EXISTS api_keys (
+              id           INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              name         TEXT NOT NULL,
+              key_hash     TEXT NOT NULL UNIQUE,
+              key_prefix   TEXT NOT NULL,
+              created_at   TEXT NOT NULL,
+              last_used_at TEXT,
+              revoked_at   TEXT
+            )"""
+        )
+        await conn.execute("CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id)")
+        await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 class Database:

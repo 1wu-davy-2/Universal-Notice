@@ -159,6 +159,37 @@ class SourcePing(BaseModel):
     source: SourceOut
 
 
+# --------------------------------------------------------------------------- api keys
+
+
+class ApiKeyOut(BaseModel):
+    id: int
+    name: str
+    key_prefix: str
+    created_at: str
+    last_used_at: str | None = None
+
+
+class ApiKeyListOut(BaseModel):
+    items: list[ApiKeyOut]
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def _check_name(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("name must not be blank")
+        return value.strip()
+
+
+class ApiKeyWithKey(BaseModel):
+    api_key: ApiKeyOut
+    key: str
+
+
 # --------------------------------------------------------------------------- notify
 
 
@@ -186,6 +217,7 @@ class NotifyRequest(BaseModel):
     actions: list[ActionModel] | None = Field(default=None, max_length=3)
     click_url: str | None = Field(default=None, max_length=2048)
     dedup_key: str | None = Field(default=None, max_length=64)
+    source: str | None = Field(default=None, max_length=32)
     ttl_seconds: int | None = Field(default=None, ge=60, le=2_592_000)
     remind_at: str | None = None
     remind_after_seconds: int | None = Field(default=None, ge=1, le=2_592_000)
