@@ -28,7 +28,7 @@ object DndBypass {
     }
 
     /** 当前放行范围内、需要 setBypassDnd(true) 的渠道 id 列表。 */
-    fun channelsFor(mode: String): List<String> = when (normalizeMode(mode)) {
+    fun channelsFor(mode: String?): List<String> = when (normalizeMode(mode)) {
         MODE_HIGH -> listOf(CHANNEL_HIGH, CHANNEL_URGENT)
         MODE_ALL -> listOf(CHANNEL_LOW, CHANNEL_DEFAULT, CHANNEL_HIGH, CHANNEL_URGENT)
         else -> listOf(CHANNEL_URGENT)

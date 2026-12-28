@@ -135,7 +135,10 @@ jobs:
 
       - name: Smoke web image (nginx template + static index)
         run: |
-          docker run -d --name unotify-web-ci -p 18081:80 universal-notice-web:ci
+          # 单独运行 web 容器时没有 server 服务；用 127.0.0.1 作为 upstream，保证 nginx 启动时能解析上游主机名
+          docker run -d --name unotify-web-ci -p 18081:80 \
+            -e UNOTIFY_API_UPSTREAM=127.0.0.1:8080 \
+            universal-notice-web:ci
           ok=0
           for i in $(seq 1 15); do
             if curl -fsS http://127.0.0.1:18081/ -o /tmp/unotify-web-index.html && grep -q 'id="root"' /tmp/unotify-web-index.html; then
@@ -144,12 +147,14 @@ jobs:
             fi
             sleep 1
           done
-          docker exec unotify-web-ci nginx -t
-          docker rm -f unotify-web-ci >/dev/null
           if [ "$ok" != "1" ]; then
             echo "::error::web image smoke test failed"
+            docker logs unotify-web-ci || true
+            docker rm -f unotify-web-ci >/dev/null || true
             exit 1
           fi
+          docker exec unotify-web-ci nginx -t
+          docker rm -f unotify-web-ci >/dev/null
           echo "web image smoke test passed"
 
   # 6) 黑盒端到端验收：起服务端，跑 e2e/acceptance.py
